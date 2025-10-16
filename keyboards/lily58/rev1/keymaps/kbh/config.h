@@ -44,7 +44,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define AZOTEQ_IQS5XX_TAP_TIME 100
 #define AZOTEQ_IQS5XX_TAP_DISTANCE 8
 #define AZOTEQ_IQS5XX_HOLD_TIME 400
-#define AZOTEQ_IQS5XX_TIMEOUT_MS 2
+#define AZOTEQ_IQS5XX_TIMEOUT_MS 4
 
 
 /* Space reduction */
