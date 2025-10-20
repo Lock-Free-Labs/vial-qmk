@@ -24,6 +24,10 @@ qmk compile -c -kb tweetydabird/kbh/rp2040_ce -km kbh5
 
 Make example for this keyboard (after setting up your build environment):
 
+### Added note by KeyboardHoarders.
+    compile after setting up build environment and using QMK CLI command line tool.  Here is the command
+        qmk compile -c -kb tweetydabird/kbh/rp2040_ce -km kbh5
+
     make tweetydabird/lotus58/promicro:default
 
 Flashing example for this keyboard:
