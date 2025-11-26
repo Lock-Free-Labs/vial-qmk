@@ -36,6 +36,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define AZOTEQ_IQS5XX_TPS43
 #define AZOTEQ_IQS5XX_TAP_ENABLE true
 #define AZOTEQ_IQS5XX_TWO_FINGER_TAP_ENABLE true
+#define AZOTEQ_IQS5XX_PRESS_AND_HOLD_ENABLE true
 #define AZOTEQ_IQS5XX_SWIPE_X_ENABLE false
 #define AZOTEQ_IQS5XX_SWIPE_Y_ENABLE false
 #define AZOTEQ_IQS5XX_ZOOM_ENABLE   false
