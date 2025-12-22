@@ -45,7 +45,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define AZOTEQ_IQS5XX_TAP_TIME 100
 #define AZOTEQ_IQS5XX_TAP_DISTANCE 8
 #define AZOTEQ_IQS5XX_HOLD_TIME 400
-#define AZOTEQ_IQS5XX_TIMEOUT_MS 4
+#define AZOTEQ_IQS5XX_TIMEOUT_MS 6
 
 
 /* Space reduction */
@@ -58,7 +58,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 /* Select hand configuration */
 
-#define MASTER_RIGHT
+#define SPLIT_POINTING_ENABLE
+#define POINTING_DEVICE_RIGHT
+
+#define MASTER_LEFT
 // #define MASTER_RIGHT
 //#define EE_HANDS
 #define DOUBLE_TAP_SHIFT_TURNS_ON_CAPS_WORD
