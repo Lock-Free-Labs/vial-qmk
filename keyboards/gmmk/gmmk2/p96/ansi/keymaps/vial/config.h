@@ -1,4 +1,4 @@
-/* Copyright 2021 Glorious, LLC <salman@pcgamingrace.com>
+/* Copyright 2022 QMK
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,6 +16,7 @@
 
 #pragma once
 
+<<<<<<<< HEAD:keyboards/gmmk/gmmk2/p96/ansi/keymaps/vial/config.h
 #define VIAL_KEYBOARD_UID {0x97, 0x16, 0xD5, 0x68, 0xAB, 0x4D, 0x00, 0x22}
 #define VIAL_UNLOCK_COMBO_ROWS { 0, 13 }
 #define VIAL_UNLOCK_COMBO_COLS { 0, 3 }
@@ -24,3 +25,10 @@
 
 #define RGB_MATRIX_FRAMEBUFFER_EFFECTS
 #define RGB_MATRIX_KEYPRESSES
+========
+#include_next <mcuconf.h>
+
+
+#undef STM32_SPI_USE_SPI2
+#define STM32_SPI_USE_SPI2 TRUE
+>>>>>>>> 0.30.0:keyboards/deemen17/de80/mcuconf.h

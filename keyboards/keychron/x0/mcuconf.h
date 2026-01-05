@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:keyboards/cornia/mcuconf.h
+/* Copyright 2024 Vaarai
+========
 /* Copyright 2020 QMK
+>>>>>>>> 0.30.0:keyboards/keychron/x0/mcuconf.h
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,8 +22,16 @@
 
 #include_next <mcuconf.h>
 
+<<<<<<<< HEAD:keyboards/cornia/mcuconf.h
+#undef RP_I2C_USE_I2C0
+#define RP_I2C_USE_I2C0 FALSE
+
+#undef RP_I2C_USE_I2C1
+#define RP_I2C_USE_I2C1 TRUE
+========
 #undef STM32_PLLM_VALUE
 #define STM32_PLLM_VALUE 8
 
 #undef STM32_I2C_USE_I2C1
 #define STM32_I2C_USE_I2C1 TRUE
+>>>>>>>> 0.30.0:keyboards/keychron/x0/mcuconf.h

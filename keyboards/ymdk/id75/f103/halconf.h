@@ -16,6 +16,10 @@
 
 #pragma once
 
+<<<<<<<< HEAD:keyboards/handwired/onekey/kb2040/halconf.h
+#define HAL_USE_SPI TRUE
+========
 #define HAL_USE_PWM TRUE
+>>>>>>>> 0.30.0:keyboards/ymdk/id75/f103/halconf.h
 
 #include_next <halconf.h>

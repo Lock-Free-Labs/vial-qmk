@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:keyboards/keycapsss/kimiko/rev2/config.h
 /* Copyright 2023 @ben_roe (keycapsss.com)
+========
+/* Copyright 2024 @ Keychron (https://www.keychron.com)
+>>>>>>>> 0.30.0:keyboards/keychron/c3_pro/ansi/rgb/config.h
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,6 +20,7 @@
 
 #pragma once
 
+<<<<<<<< HEAD:keyboards/keycapsss/kimiko/rev2/config.h
 /* SK6812 RGB LED are used for lightning*/
 
 // Limit the power draw
@@ -31,3 +36,16 @@
 #define LOCKING_SUPPORT_ENABLE
 /* Locking resynchronize hack */
 #define LOCKING_RESYNC_ENABLE
+========
+/* Enable indicator LED*/
+#define LED_MAC_OS_PIN A6
+#define LED_WIN_OS_PIN A7
+#define LED_OS_PIN_ON_STATE 1
+
+/* RGB Matrix Driver Configuration */
+#define SNLED27351_I2C_ADDRESS_1 SNLED27351_I2C_ADDRESS_VDDIO
+#define SNLED27351_I2C_ADDRESS_2 SNLED27351_I2C_ADDRESS_GND
+
+/* Set LED driver current */
+#define SNLED27351_CURRENT_TUNE { 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30 }
+>>>>>>>> 0.30.0:keyboards/keychron/c3_pro/ansi/rgb/config.h

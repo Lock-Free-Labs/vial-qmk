@@ -15,7 +15,14 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+#include QMK_KEYBOARD_H
 
+<<<<<<<< HEAD:keyboards/ploopyco/mouse/rev1_003/keymaps/vial/keymap.c
+const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
+    [0] = LAYOUT(/* Base */
+                 C(KC_C), KC_BTN1, KC_BTN3, KC_BTN2, C(KC_V), KC_BTN4, KC_BTN5, DPI_CONFIG)
+};
+========
 #pragma once
 
 // These pins are not broken out, and cannot be used normally.
@@ -31,3 +38,4 @@
 
 #define ENCODER_A_PINS { F0 }
 #define ENCODER_B_PINS { F4 }
+>>>>>>>> 0.30.0:keyboards/ploopyco/mouse/rev1_002/config.h

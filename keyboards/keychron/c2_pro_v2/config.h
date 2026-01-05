@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:keyboards/rainkeebs/twoyo/config.h
+/* Copyright 2021 Regan Palmer
+========
 /* Copyright 2025 @ Keychron (https://www.keychron.com)
+>>>>>>>> 0.30.0:keyboards/keychron/c2_pro_v2/config.h
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,6 +20,16 @@
 
 #pragma once
 
+<<<<<<<< HEAD:keyboards/rainkeebs/twoyo/config.h
+/* usb handedness? */
+#define SPLIT_USB_DETECT
+
+/* Mechanical locking support. Use KC_LCAP, KC_LNUM or KC_LSCR instead in keymap */
+#define LOCKING_SUPPORT_ENABLE
+
+/* Locking resynchronize hack */
+#define LOCKING_RESYNC_ENABLE
+========
 /* Indication led */
 #define LED_MAC_OS_PIN C10
 #define LED_WIN_OS_PIN C11
@@ -24,3 +38,4 @@
 /* The I2C Driver Configuration */
 #define I2C1_CLOCK_SPEED 400000
 #define I2C1_DUTY_CYCLE FAST_DUTY_CYCLE_2
+>>>>>>>> 0.30.0:keyboards/keychron/c2_pro_v2/config.h

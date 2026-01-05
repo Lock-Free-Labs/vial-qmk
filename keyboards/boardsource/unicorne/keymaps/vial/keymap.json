@@ -1,4 +1,5 @@
 {
+<<<<<<<< HEAD:keyboards/boardsource/unicorne/keymaps/vial/keymap.json
     "keyboard": "boardsource/unicorne",
     "keymap": "vial",
     "layout": "LAYOUT_split_3x6_3",
@@ -9,6 +10,11 @@
 	    "vialrgb": true
         }
     },
+========
+    "keyboard": "bastardkb/tbkmini/promicro",
+    "keymap": "default",
+    "layout": "LAYOUT_split_3x6_3",
+>>>>>>>> 0.30.0:keyboards/bastardkb/tbkmini/keymaps/default/keymap.json
     "layers": [
         [
             "KC_TAB",  "KC_Q",    "KC_W",    "KC_E",    "KC_R",    "KC_T",          "KC_Y",    "KC_U",    "KC_I",    "KC_O",    "KC_P",    "KC_BSPC",
@@ -23,8 +29,8 @@
                                              "_______", "_______", "_______",       "_______", "_______", "_______"
         ],
         [
-            "QK_BOOT", "_______", "_______", "_______", "_______", "_______",       "RGB_VAI", "RGB_HUI", "RGB_SAI", "RGB_MOD",  "RGB_TOG", "_______",
-            "EE_CLR",  "_______", "_______", "_______", "_______", "_______",       "RGB_VAD", "RGB_HUD", "RGB_SAD", "RGB_RMOD", "CK_TOGG", "_______",
+            "QK_BOOT", "_______", "_______", "_______", "_______", "_______",       "RM_VALU", "RM_HUEU", "RM_SATU", "RM_NEXT",  "RM_TOGG", "_______",
+            "EE_CLR",  "_______", "_______", "_______", "_______", "_______",       "RM_VALD", "RM_HUED", "RM_SATD", "RM_PREV",  "CK_TOGG", "_______",
             "_______", "_______", "_______", "_______", "_______", "_______",       "_______", "_______", "_______", "_______",  "_______", "_______",
                                              "_______", "_______", "_______",       "_______", "_______", "_______"
         ]

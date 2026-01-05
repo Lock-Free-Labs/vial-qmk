@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:keyboards/keychron/x0/halconf.h
+/* Copyright 2020 QMK
+========
 /* Copyright 2022 QMK
+>>>>>>>> 0.30.0:keyboards/deemen17/de80/halconf.h
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,7 +20,7 @@
 
 #pragma once
 
-<<<<<<<< HEAD:keyboards/tweetydabird/kbh/rp2040_ce/halconf.h
+<<<<<<<< HEAD:keyboards/keychron/x0/halconf.h
 #define HAL_USE_I2C TRUE
 
 #include_next <halconf.h>
@@ -25,4 +29,4 @@
 
 #include_next <halconf.h>
 
->>>>>>>> vial-kb/vial:keyboards/deemen17/de80/halconf.h
+>>>>>>>> 0.30.0:keyboards/deemen17/de80/halconf.h

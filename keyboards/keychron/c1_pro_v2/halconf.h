@@ -16,6 +16,12 @@
 
 #pragma once
 
+<<<<<<<< HEAD:keyboards/gmmk/gmmk2/p96/iso/keymaps/vial/config.h
+#define VIAL_KEYBOARD_UID {0x6C, 0x21, 0xF2, 0xC5, 0x40, 0x85, 0xF7, 0x63}
+#define VIAL_UNLOCK_COMBO_ROWS { 0, 13 }
+#define VIAL_UNLOCK_COMBO_COLS { 0, 3 }
+========
 #define HAL_USE_I2C TRUE
+>>>>>>>> 0.30.0:keyboards/keychron/c1_pro_v2/halconf.h
 
 #include_next <halconf.h>

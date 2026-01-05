@@ -1,7 +1,28 @@
+<<<<<<<< HEAD:keyboards/sofle/rev1/keymaps/vial/oled.c
+ /* Copyright 2020 Josef Adamcik
+  * Modification for VIA support and RGB underglow by Jens Bonk-Wiltfang
+  * 
+  * This program is free software: you can redistribute it and/or modify 
+  * it under the terms of the GNU General Public License as published by 
+  * the Free Software Foundation, either version 2 of the License, or 
+  * (at your option) any later version. 
+  * 
+  * This program is distributed in the hope that it will be useful, 
+  * but WITHOUT ANY WARRANTY; without even the implied warranty of 
+  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the 
+  * GNU General Public License for more details. 
+  * 
+  * You should have received a copy of the GNU General Public License 
+  * along with this program.  If not, see <http://www.gnu.org/licenses/>. 
+  */ 
+
+//Sets up what the OLED screens display.
+========
 // Copyright 2025 Andrew Kannan (awkannan)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "quantum.h"
+>>>>>>>> 0.30.0:keyboards/cannonkeys/link/link.c
 
 #ifdef OLED_ENABLE
 oled_rotation_t oled_init_kb(oled_rotation_t rotation) {
@@ -56,15 +77,27 @@ void print_status_narrow(void) {
     oled_write_ln_P(PSTR("CPSLK"), led_usb_state.caps_lock);
 }
 
+<<<<<<<< HEAD:keyboards/sofle/rev1/keymaps/vial/oled.c
+oled_rotation_t oled_init_user(oled_rotation_t rotation) {
+    if (is_keyboard_master()) {
+        return OLED_ROTATION_270;
+========
 bool oled_task_kb(void) {
     if (!oled_task_user()) {
         return false;
+>>>>>>>> 0.30.0:keyboards/cannonkeys/link/link.c
     }
     if (is_keyboard_master()) {
         print_status_narrow();
     } else {
         render_logo();
     }
+<<<<<<<< HEAD:keyboards/sofle/rev1/keymaps/vial/oled.c
+	return false;
+}
+
+#endif
+========
     return true;
 }
 
@@ -91,3 +124,4 @@ bool encoder_update_kb(uint8_t index, bool clockwise) {
     return true;
 }
 #endif
+>>>>>>>> 0.30.0:keyboards/cannonkeys/link/link.c

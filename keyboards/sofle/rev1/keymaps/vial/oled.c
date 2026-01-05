@@ -1,3 +1,4 @@
+<<<<<<<< HEAD:keyboards/sofle/rev1/keymaps/vial/oled.c
  /* Copyright 2020 Josef Adamcik
   * Modification for VIA support and RGB underglow by Jens Bonk-Wiltfang
   * 
@@ -16,8 +17,22 @@
   */ 
 
 //Sets up what the OLED screens display.
+========
+// Copyright 2025 Andrew Kannan (awkannan)
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "quantum.h"
+>>>>>>>> 0.30.0:keyboards/cannonkeys/link/link.c
 
 #ifdef OLED_ENABLE
+oled_rotation_t oled_init_kb(oled_rotation_t rotation) {
+    if (is_keyboard_master()) {
+        return OLED_ROTATION_0;
+    } else {
+        return OLED_ROTATION_90;
+    }
+    return rotation;
+}
 
 static void render_logo(void) {
     static const char PROGMEM qmk_logo[] = {
@@ -25,14 +40,11 @@ static void render_logo(void) {
         0xa0,0xa1,0xa2,0xa3,0xa4,0xa5,0xa6,0xa7,0xa8,0xa9,0xaa,0xab,0xac,0xad,0xae,0xaf,0xb0,0xb1,0xb2,0xb3,0xb4,
         0xc0,0xc1,0xc2,0xc3,0xc4,0xc5,0xc6,0xc7,0xc8,0xc9,0xca,0xcb,0xcc,0xcd,0xce,0xcf,0xd0,0xd1,0xd2,0xd3,0xd4,0
     };
-
     oled_write_P(qmk_logo, false);
 }
 
-static void print_status_narrow(void) {
-    // Print current mode
+void print_status_narrow(void) {
     oled_write_P(PSTR("\n\n"), false);
-
     switch (get_highest_layer(layer_state)) {
         case 0:
             oled_write_ln_P(PSTR("Qwrt"), false);
@@ -45,7 +57,6 @@ static void print_status_narrow(void) {
             break;
     }
     oled_write_P(PSTR("\n\n"), false);
-    // Print current layer
     oled_write_ln_P(PSTR("LAYER"), false);
     switch (get_highest_layer(layer_state)) {
         case 0:
@@ -66,20 +77,51 @@ static void print_status_narrow(void) {
     oled_write_ln_P(PSTR("CPSLK"), led_usb_state.caps_lock);
 }
 
+<<<<<<<< HEAD:keyboards/sofle/rev1/keymaps/vial/oled.c
 oled_rotation_t oled_init_user(oled_rotation_t rotation) {
     if (is_keyboard_master()) {
         return OLED_ROTATION_270;
+========
+bool oled_task_kb(void) {
+    if (!oled_task_user()) {
+        return false;
+>>>>>>>> 0.30.0:keyboards/cannonkeys/link/link.c
     }
-    return rotation;
-}
-
-bool oled_task_user(void) {
     if (is_keyboard_master()) {
         print_status_narrow();
     } else {
         render_logo();
     }
+<<<<<<<< HEAD:keyboards/sofle/rev1/keymaps/vial/oled.c
 	return false;
 }
 
 #endif
+========
+    return true;
+}
+
+#endif
+
+#ifdef ENCODER_ENABLE
+bool encoder_update_kb(uint8_t index, bool clockwise) {
+    if (!encoder_update_user(index, clockwise)) {
+        return false;
+    }
+    if (index == 0) {
+        if (clockwise) {
+            tap_code(KC_VOLU);
+        } else {
+            tap_code(KC_VOLD);
+        }
+    } else if (index == 1) {
+        if (clockwise) {
+            tap_code(KC_PGDN);
+        } else {
+            tap_code(KC_PGUP);
+        }
+    }
+    return true;
+}
+#endif
+>>>>>>>> 0.30.0:keyboards/cannonkeys/link/link.c

@@ -61,9 +61,15 @@ typedef struct {
     int16_t y;
 } report_adns9800_t;
 
+<<<<<<< HEAD
 const pointing_device_driver_t adns9800_pointing_device_driver;
 
 void              adns9800_init(void);
+=======
+extern const pointing_device_driver_t adns9800_pointing_device_driver;
+
+bool              adns9800_init(void);
+>>>>>>> 0.30.0
 config_adns9800_t adns9800_get_config(void);
 void              adns9800_set_config(config_adns9800_t);
 uint16_t          adns9800_get_cpi(void);

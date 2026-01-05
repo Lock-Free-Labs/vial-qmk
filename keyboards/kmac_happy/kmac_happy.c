@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:keyboards/kmac_happy/kmac_happy.c
 /* Copyright 2024 nlnjnj
+========
+/* Copyright 2024 Gondolindrim <gondolindrim@acheronproject.com>
+>>>>>>>> 0.30.0:keyboards/wiredin/protagonist/pro_h/halconf.h
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -13,6 +17,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+<<<<<<<< HEAD:keyboards/kmac_happy/kmac_happy.c
 #include "quantum.h"
 
 /* LED pin configuration
@@ -21,3 +26,12 @@
 void led_init_ports(void) {
     DDRB |= (1<<1); // OUT
 }
+========
+
+#pragma once
+
+#define HAL_USE_PWM TRUE
+#define HAL_USE_PAL TRUE
+
+#include_next <halconf.h>
+>>>>>>>> 0.30.0:keyboards/wiredin/protagonist/pro_h/halconf.h

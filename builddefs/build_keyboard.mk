@@ -293,7 +293,10 @@ include $(BUILDDEFS_PATH)/converters.mk
 
 # Generate the board's version.h file.
 $(shell $(QMK_BIN) generate-version-h $(VERSION_H_FLAGS) -q -o $(INTERMEDIATE_OUTPUT)/src/version.h)
+<<<<<<< HEAD
 $(shell python3 util/build_id.py >> $(INTERMEDIATE_OUTPUT)/src/version.h)
+=======
+>>>>>>> 0.30.0
 
 MCU_ORIG := $(MCU)
 include $(wildcard $(PLATFORM_PATH)/*/mcu_selection.mk)

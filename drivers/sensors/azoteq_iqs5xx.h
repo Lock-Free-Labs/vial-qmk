@@ -178,9 +178,15 @@ typedef struct {
 #    define POINTING_DEVICE_TASK_THROTTLE_MS AZOTEQ_IQS5XX_REPORT_RATE + 1
 #endif
 
+<<<<<<< HEAD
 const pointing_device_driver_t azoteq_iqs5xx_pointing_device_driver;
 
 void           azoteq_iqs5xx_init(void);
+=======
+extern const pointing_device_driver_t azoteq_iqs5xx_pointing_device_driver;
+
+bool           azoteq_iqs5xx_init(void);
+>>>>>>> 0.30.0
 i2c_status_t   azoteq_iqs5xx_wake(void);
 report_mouse_t azoteq_iqs5xx_get_report(report_mouse_t mouse_report);
 i2c_status_t   azoteq_iqs5xx_get_report_rate(azoteq_iqs5xx_report_rate_t *report_rate, azoteq_iqs5xx_charging_modes_t mode, bool end_session);

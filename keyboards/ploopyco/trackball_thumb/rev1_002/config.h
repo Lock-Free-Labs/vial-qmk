@@ -15,7 +15,16 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+#include QMK_KEYBOARD_H
 
+<<<<<<<< HEAD:keyboards/ploopyco/trackball/keymaps/vial/keymap.c
+const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
+    [0] = LAYOUT( /* Base */
+        KC_BTN1, KC_BTN3, KC_BTN2,
+          KC_BTN4, KC_BTN5
+    ),
+};
+========
 #pragma once
 
 #define UNUSABLE_PINS \
@@ -30,3 +39,4 @@
 
 #define ENCODER_A_PINS { GP28 }
 #define ENCODER_B_PINS { GP26 }
+>>>>>>>> 0.30.0:keyboards/ploopyco/trackball_thumb/rev1_002/config.h

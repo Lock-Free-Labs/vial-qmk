@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:keyboards/deemen17/de80/mcuconf.h
+/* Copyright 2022 QMK
+========
 /* Copyright 2025 @ Keychron (https://www.keychron.com)
+>>>>>>>> 0.30.0:keyboards/keychron/c2_pro_v2/halconf.h
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,6 +20,14 @@
 
 #pragma once
 
+<<<<<<<< HEAD:keyboards/deemen17/de80/mcuconf.h
+#include_next <mcuconf.h>
+
+
+#undef STM32_SPI_USE_SPI2
+#define STM32_SPI_USE_SPI2 TRUE
+========
 #define HAL_USE_I2C TRUE
 
 #include_next <halconf.h>
+>>>>>>>> 0.30.0:keyboards/keychron/c2_pro_v2/halconf.h

@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:keyboards/trojan_pinata/model_b/rev0/mcuconf.h
+/* Copyright 2020 QMK
+========
 /* Copyright 2024 Gondolindrim <gondolindrim@acheronproject.com>
+>>>>>>>> 0.30.0:keyboards/wiredin/protagonist/pro_h/mcuconf.h
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -13,10 +17,17 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-
 #pragma once
 
 #include_next <mcuconf.h>
 
+<<<<<<<< HEAD:keyboards/trojan_pinata/model_b/rev0/mcuconf.h
+#undef RP_I2C_USE_I2C0
+#define RP_I2C_USE_I2C0 TRUE
+
+#undef RP_I2C_USE_I2C1
+#define RP_I2C_USE_I2C1 TRUE
+========
 #undef STM32_PWM_USE_TIM1
 #define STM32_PWM_USE_TIM1 TRUE
+>>>>>>>> 0.30.0:keyboards/wiredin/protagonist/pro_h/mcuconf.h

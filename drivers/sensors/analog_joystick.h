@@ -43,7 +43,11 @@
 #    define ANALOG_JOYSTICK_SPEED_MAX 2
 #endif
 
+<<<<<<< HEAD
 const pointing_device_driver_t analog_joystick_pointing_device_driver;
+=======
+extern const pointing_device_driver_t analog_joystick_pointing_device_driver;
+>>>>>>> 0.30.0
 
 typedef struct {
     int8_t x;
@@ -51,5 +55,9 @@ typedef struct {
     bool   button;
 } report_analog_joystick_t;
 report_analog_joystick_t analog_joystick_read(void);
+<<<<<<< HEAD
 void                     analog_joystick_init(void);
+=======
+bool                     analog_joystick_init(void);
+>>>>>>> 0.30.0
 report_mouse_t           analog_joystick_get_report(report_mouse_t mouse_report);

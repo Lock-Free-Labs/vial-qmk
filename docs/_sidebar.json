@@ -26,6 +26,13 @@
         ]
     },
     {
+        "text": "Licensing",
+        "items": [
+            { "text": "License Violations", "link": "/license_violations" },
+            { "text": "Proprietary Libraries", "link": "/proprietary_libs" }
+        ]
+    },
+    {
         "text": "Configurator",
         "items": [
             { "text": "Overview", "link": "/newbs_building_firmware_configurator" },
@@ -169,6 +176,10 @@
                         ]
                     },
                     { "text": "Audio", "link": "/features/audio" },
+<<<<<<< HEAD
+=======
+                    { "text": "Battery", "link": "/features/battery" },
+>>>>>>> 0.30.0
                     { "text": "Bootmagic", "link": "/features/bootmagic" },
                     { "text": "Converters", "link": "/feature_converters" },
                     { "text": "Custom Matrix", "link": "/custom_matrix" },
@@ -207,7 +218,11 @@
                     { "text": "My Pull Request Was Flagged", "link": "/breaking_changes_instructions" },
                     {
                         "text": "Most Recent ChangeLog",
+<<<<<<< HEAD
                         "link": "/ChangeLog/20250525"
+=======
+                        "link": "/ChangeLog/20250831"
+>>>>>>> 0.30.0
                     },
                     { "text": "Past Breaking Changes", "link": "/breaking_changes_history" },
                     { "text": "Deprecation Policy", "link": "/support_deprecation_policy" }

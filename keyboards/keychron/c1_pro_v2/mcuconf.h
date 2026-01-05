@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:keyboards/keychron/x0/mcuconf.h
+/* Copyright 2020 QMK
+========
 /* Copyright 2025 @ Keychron (https://www.keychron.com)
+>>>>>>>> 0.30.0:keyboards/keychron/c1_pro_v2/mcuconf.h
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by

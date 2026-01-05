@@ -41,7 +41,11 @@ typedef struct {
     bool    isMotion;
 } report_paw3204_t;
 
+<<<<<<< HEAD
 const pointing_device_driver_t paw3204_pointing_device_driver;
+=======
+extern const pointing_device_driver_t paw3204_pointing_device_driver;
+>>>>>>> 0.30.0
 
 /**
  * @brief Initializes the sensor so it is in a working state and ready to
@@ -50,7 +54,7 @@ const pointing_device_driver_t paw3204_pointing_device_driver;
  * @return true Initialization was a success
  * @return false Initialization failed, do not proceed operation
  */
-void paw3204_init(void);
+bool paw3204_init(void);
 
 /**
  * @brief Reads and clears the current delta, and motion register values on the
