@@ -28,13 +28,20 @@ get_converter() {
     esac
 }
 
+get_keymap() {
+    case "$1" in
+        sofle) echo "bertotrackpad" ;;
+        *)     echo "vial" ;;
+    esac
+}
+
 show_usage() {
     echo "Usage: $0 <keyboard-name>"
     echo ""
     echo "Available keyboards:"
     echo "  totem      -> geigeigeist/totem"
     echo "  crkbd      -> crkbd/rev1"
-    echo "  sofle      -> sofle/rev1 (CONVERT_TO=promicro_rp2040)"
+    echo "  sofle      -> sofle/rev1:bertotrackpad (CONVERT_TO=promicro_rp2040)"
     echo "  lotus58    -> tweetydabird/lotus58"
     echo "  lily58     -> lily58/r2g"
     echo ""
@@ -59,10 +66,12 @@ fi
 cd "$SCRIPT_DIR"
 
 CONVERTER=$(get_converter "$KEYBOARD_NAME")
+KEYMAP=$(get_keymap "$KEYBOARD_NAME")
+
 if [ -n "$CONVERTER" ]; then
-    echo "Building $KEYBOARD_NAME ($KEYBOARD_PATH:vial) with CONVERT_TO=$CONVERTER..."
-    make "${KEYBOARD_PATH}:vial" CONVERT_TO="$CONVERTER"
+    echo "Building $KEYBOARD_NAME ($KEYBOARD_PATH:$KEYMAP) with CONVERT_TO=$CONVERTER..."
+    make "${KEYBOARD_PATH}:${KEYMAP}" CONVERT_TO="$CONVERTER"
 else
-    echo "Building $KEYBOARD_NAME ($KEYBOARD_PATH:vial)..."
-    make "${KEYBOARD_PATH}:vial"
+    echo "Building $KEYBOARD_NAME ($KEYBOARD_PATH:$KEYMAP)..."
+    make "${KEYBOARD_PATH}:${KEYMAP}"
 fi
