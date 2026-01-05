@@ -29,11 +29,8 @@ QUANTUM_SRC += \
     $(QUANTUM_DIR)/logging/debug.c \
     $(QUANTUM_DIR)/logging/sendchar.c \
     $(QUANTUM_DIR)/process_keycode/process_default_layer.c \
-<<<<<<< HEAD
-=======
     $(QUANTUM_DIR)/process_keycode/process_oneshot.c \
     $(QUANTUM_DIR)/process_keycode/process_quantum.c \
->>>>>>> 0.30.0
 
 include $(QUANTUM_DIR)/nvm/rules.mk
 
@@ -652,15 +649,6 @@ ifeq ($(strip $(DYNAMIC_KEYMAP_ENABLE)), yes)
     SEND_STRING_ENABLE := yes
 endif
 
-ifeq ($(strip $(RAW_ENABLE)), yes)
-    OPT_DEFS += -DRAW_ENABLE
-    SRC += raw_hid.c
-endif
-
-ifeq ($(strip $(DYNAMIC_KEYMAP_ENABLE)), yes)
-    SEND_STRING_ENABLE := yes
-endif
-
 ifeq ($(strip $(VIAL_ENABLE)), yes)
     include $(BUILDDEFS_PATH)/build_vial.mk
 endif
@@ -961,11 +949,6 @@ ifeq ($(strip $(DIP_SWITCH_ENABLE)), yes)
     endif
 endif
 
-<<<<<<< HEAD
-VALID_BATTERY_DRIVER_TYPES := adc custom vendor
-
-BATTERY_DRIVER ?= adc
-=======
 ifeq ($(strip $(BATTERY_ENABLE)), yes)
     BATTERY_DRIVER_REQUIRED := yes
 endif
@@ -973,21 +956,11 @@ endif
 VALID_BATTERY_DRIVER_TYPES := adc custom vendor
 
 BATTERY_DRIVER ?= none
->>>>>>> 0.30.0
 ifeq ($(strip $(BATTERY_DRIVER_REQUIRED)), yes)
     ifeq ($(filter $(BATTERY_DRIVER),$(VALID_BATTERY_DRIVER_TYPES)),)
         $(call CATASTROPHIC_ERROR,Invalid BATTERY_DRIVER,BATTERY_DRIVER="$(BATTERY_DRIVER)" is not a valid battery driver)
     endif
 
-<<<<<<< HEAD
-    OPT_DEFS += -DBATTERY_DRIVER
-    OPT_DEFS += -DBATTERY_$(strip $(shell echo $(BATTERY_DRIVER) | tr '[:lower:]' '[:upper:]'))
-
-    COMMON_VPATH += $(DRIVER_PATH)/battery
-
-    SRC += battery.c
-    SRC += battery_$(strip $(BATTERY_DRIVER)).c
-=======
     OPT_DEFS += -DBATTERY_DRIVER_$(strip $(shell echo $(BATTERY_DRIVER) | tr '[:lower:]' '[:upper:]'))
 
     COMMON_VPATH += $(DRIVER_PATH)/battery
@@ -995,7 +968,6 @@ ifeq ($(strip $(BATTERY_DRIVER_REQUIRED)), yes)
     ifneq ($(strip $(BATTERY_DRIVER)), custom)
         SRC += battery_$(strip $(BATTERY_DRIVER)).c
     endif
->>>>>>> 0.30.0
 
     # add extra deps
     ifeq ($(strip $(BATTERY_DRIVER)), adc)

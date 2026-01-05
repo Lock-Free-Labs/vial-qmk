@@ -254,10 +254,7 @@ def info_json(keyboard, force_layout=None):
     # Ensure that we have various calculated values
     info_data = _matrix_size(info_data)
     info_data = _joystick_axis_count(info_data)
-<<<<<<< HEAD
-=======
     info_data = _matrix_masked(info_data)
->>>>>>> 0.30.0
 
     # Merge in data from <keyboard.c>
     info_data = _extract_led_config(info_data, str(keyboard))
@@ -480,12 +477,9 @@ def _extract_split_serial(info_data, config_c):
     if 'soft_serial_pin' in split:
         split['serial'] = split.get('serial', {})
         split['serial']['pin'] = split.pop('soft_serial_pin')
-<<<<<<< HEAD
-=======
     if 'soft_serial_speed' in split:
         split['serial'] = split.get('serial', {})
         split['serial']['speed'] = split.pop('soft_serial_speed')
->>>>>>> 0.30.0
 
 
 def _extract_split_transport(info_data, config_c):
@@ -840,8 +834,6 @@ def _joystick_axis_count(info_data):
     return info_data
 
 
-<<<<<<< HEAD
-=======
 def _matrix_masked(info_data):
     """"Add info_data['matrix_pins.masked'] if required"""
     mask_required = False
@@ -861,7 +853,6 @@ def _matrix_masked(info_data):
     return info_data
 
 
->>>>>>> 0.30.0
 def _check_matrix(info_data):
     """Check the matrix to ensure that row/column count is consistent.
     """

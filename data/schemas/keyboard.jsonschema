@@ -244,7 +244,6 @@
         "bootloader": {
             "type": "string",
             "enum": [
-                "vibl",
                 "apm32-dfu",
                 "at32-dfu",
                 "atmel-dfu",
@@ -496,10 +495,7 @@
                 "ghost": {"type": "boolean"},
                 "input_pressed_state": {"$ref": "./definitions.jsonschema#/unsigned_int"},
                 "io_delay": {"$ref": "./definitions.jsonschema#/unsigned_int"},
-<<<<<<< HEAD
-=======
                 "masked": {"type": "boolean"},
->>>>>>> 0.30.0
                 "direct": {
                     "type": "array",
                     "items": {"$ref": "./definitions.jsonschema#/mcu_pin_array"}
@@ -906,17 +902,6 @@
                             "minimum": 0,
                             "maximum": 5
                         }
-                    }
-                },
-                "serial": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                        "driver": {
-                            "type": "string",
-                            "enum": ["bitbang", "usart", "vendor"]
-                        },
-                        "pin": {"$ref": "./definitions.jsonschema#/mcu_pin"}
                     }
                 },
                 "transport": {

@@ -1926,15 +1926,12 @@
     "kin80": {
         "target": "kin80/blackpill401"
     },
-<<<<<<< HEAD
-=======
     "kprepublic/cstc40/daughterboard": {
         "target": "kprepublic/cstc40/rev1"
     },
     "kprepublic/cstc40/single_pcb": {
         "target": "kprepublic/cstc40/rev2"
     },
->>>>>>> 0.30.0
     "kumaokobo/kudox_full": {
         "target": "kumaokobo/kudox_full/rev1"
     },
@@ -2268,10 +2265,6 @@
     "trnthsn/s6xty5neor2": {
         "target": "trnthsn/s6xty5neor2/stm32f103"
     },
-<<<<<<< HEAD
-    "tweetydabird/lotus58": {
-        "target": "tweetydabird/lotus58/promicro"
-=======
     "tweetydabird/lotus58/elite_c": {
         "target": "tweetydabird/lotus58"
     },
@@ -2283,7 +2276,6 @@
     },
     "tweetydabird/lotus58/rp2040_ce": {
         "target": "tweetydabird/lotus58"
->>>>>>> 0.30.0
     },
     "unison": {
         "target": "unison/v04"
@@ -2326,8 +2318,6 @@
     },
     "zsa/planck_ez": {
         "target": "zsa/planck_ez/base"
-<<<<<<< HEAD
-=======
     },
     // DEFAULT_FOLDER removed during 2025 Q3 cycle
     "cannonkeys/satisfaction75": {
@@ -2377,6 +2367,5 @@
     },
     "sirius/uni660/rev2": {
         "target": "sirius/uni660/rev2/ansi"
->>>>>>> 0.30.0
     }
 }

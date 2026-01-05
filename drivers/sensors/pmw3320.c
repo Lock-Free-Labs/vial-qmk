@@ -22,16 +22,6 @@
 #include "debug.h"
 #include "gpio.h"
 #include "pointing_device_internal.h"
-<<<<<<< HEAD
-
-const pointing_device_driver_t pmw3320_pointing_device_drivera = {
-    .init       = pmw3320_init,
-    .get_report = pmw3320_get_report,
-    .set_cpi    = pmw3320_set_cpi,
-    .get_cpi    = pmw3320_get_cpi,
-};
-=======
->>>>>>> 0.30.0
 
 const pointing_device_driver_t pmw3320_pointing_device_drivera = {
     .init       = pmw3320_init,

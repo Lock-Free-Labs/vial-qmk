@@ -55,11 +55,7 @@ const pointing_device_driver_t adns5050_pointing_device_driver = {
 
 static bool powered_down = false;
 
-<<<<<<< HEAD
-void adns5050_init(void) {
-=======
 bool adns5050_init(void) {
->>>>>>> 0.30.0
     // Initialize the ADNS serial pins.
     gpio_set_pin_output(ADNS5050_SCLK_PIN);
     gpio_set_pin_output(ADNS5050_SDIO_PIN);

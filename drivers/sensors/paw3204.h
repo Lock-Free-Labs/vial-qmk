@@ -41,11 +41,7 @@ typedef struct {
     bool    isMotion;
 } report_paw3204_t;
 
-<<<<<<< HEAD
-const pointing_device_driver_t paw3204_pointing_device_driver;
-=======
 extern const pointing_device_driver_t paw3204_pointing_device_driver;
->>>>>>> 0.30.0
 
 /**
  * @brief Initializes the sensor so it is in a working state and ready to

@@ -58,9 +58,6 @@ const pointing_device_driver_t paw3204_pointing_device_driver = {
     .get_cpi    = paw3204_get_cpi,
 };
 
-<<<<<<< HEAD
-void paw3204_init(void) {
-=======
 uint8_t read_pid_paw3204(void) {
     return paw3204_read_reg(REG_PID1);
 }
@@ -70,7 +67,6 @@ bool __attribute__((weak)) paw3204_check_signature(void) {
 }
 
 bool paw3204_init(void) {
->>>>>>> 0.30.0
     gpio_set_pin_output(PAW3204_SCLK_PIN);     // setclockpin to output
     gpio_set_pin_input_high(PAW3204_SDIO_PIN); // set datapin input high
 
@@ -187,18 +183,6 @@ uint16_t paw3204_get_cpi(void) {
             break;
     }
     return cpival;
-}
-
-report_mouse_t paw3204_get_report(report_mouse_t mouse_report) {
-    report_paw3204_t data = paw3204_read();
-    if (data.isMotion) {
-        pd_dprintf("Raw ] X: %d, Y: %d\n", data.x, data.y);
-
-        mouse_report.x = data.x;
-        mouse_report.y = data.y;
-    }
-
-    return mouse_report;
 }
 
 report_mouse_t paw3204_get_report(report_mouse_t mouse_report) {

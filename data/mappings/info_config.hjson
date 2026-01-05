@@ -192,11 +192,7 @@
 
     // Split Keyboard
     "SOFT_SERIAL_PIN": {"info_key": "split.serial.pin"},
-<<<<<<< HEAD
-    "SOFT_SERIAL_SPEED": {"info_key": "split.soft_serial_speed"},
-=======
     "SELECT_SOFT_SERIAL_SPEED": {"info_key": "split.serial.speed"},
->>>>>>> 0.30.0
     "SPLIT_HAND_MATRIX_GRID": {"info_key": "split.handedness.matrix_grid", "value_type": "array", "to_c": false},
     "SPLIT_HAND_PIN": {"info_key": "split.handedness.pin"},
     "SPLIT_USB_DETECT": {"info_key": "split.usb_detect.enabled", "value_type": "flag"},

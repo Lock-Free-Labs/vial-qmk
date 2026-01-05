@@ -1,25 +1,6 @@
 // Copyright 2025 QMK
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-<<<<<<< HEAD
-#include "analog.h"
-#include "gpio.h"
-
-#ifndef BATTERY_PIN
-#    error("BATTERY_PIN not configured!")
-#endif
-
-#ifndef BATTERY_REF_VOLTAGE_MV
-#    define BATTERY_REF_VOLTAGE_MV 3300
-#endif
-
-#ifndef BATTERY_VOLTAGE_DIVIDER_R1
-#    define BATTERY_VOLTAGE_DIVIDER_R1 100
-#endif
-
-#ifndef BATTERY_VOLTAGE_DIVIDER_R2
-#    define BATTERY_VOLTAGE_DIVIDER_R2 100
-=======
 #include "battery_driver.h"
 #include "analog.h"
 #include "gpio.h"
@@ -38,7 +19,6 @@
 
 #ifndef BATTERY_ADC_VOLTAGE_DIVIDER_R2
 #    define BATTERY_ADC_VOLTAGE_DIVIDER_R2 100
->>>>>>> 0.30.0
 #endif
 
 // TODO: infer from adc config?
@@ -47,18 +27,6 @@
 #endif
 
 void battery_driver_init(void) {
-<<<<<<< HEAD
-    gpio_set_pin_input(BATTERY_PIN);
-}
-
-uint16_t battery_driver_get_mv(void) {
-    uint32_t raw = analogReadPin(BATTERY_PIN);
-
-    uint32_t bat_mv = raw * BATTERY_REF_VOLTAGE_MV / (1 << BATTERY_ADC_RESOLUTION);
-
-#if BATTERY_VOLTAGE_DIVIDER_R1 > 0 && BATTERY_VOLTAGE_DIVIDER_R2 > 0
-    bat_mv = bat_mv * (BATTERY_VOLTAGE_DIVIDER_R1 + BATTERY_VOLTAGE_DIVIDER_R2) / BATTERY_VOLTAGE_DIVIDER_R2;
-=======
     gpio_set_pin_input(BATTERY_ADC_PIN);
 }
 
@@ -69,7 +37,6 @@ uint16_t battery_driver_get_mv(void) {
 
 #if BATTERY_VOLTAGE_DIVIDER_R1 > 0 && BATTERY_ADC_VOLTAGE_DIVIDER_R2 > 0
     bat_mv = bat_mv * (BATTERY_VOLTAGE_DIVIDER_R1 + BATTERY_ADC_VOLTAGE_DIVIDER_R2) / BATTERY_ADC_VOLTAGE_DIVIDER_R2;
->>>>>>> 0.30.0
 #endif
 
     return bat_mv;
