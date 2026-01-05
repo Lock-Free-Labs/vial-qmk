@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build script for my keyboards
-# Usage: ./build-my-keyboard <keyboard-name>
-# Example: ./build-my-keyboard totem
+# Usage: ./build-my-keyboard.sh <keyboard-name>
+# Example: ./build-my-keyboard.sh totem
 
 set -e
 
@@ -10,27 +10,33 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Add QMK toolchains to PATH
 export PATH="/opt/homebrew/opt/arm-none-eabi-gcc@8/bin:/opt/homebrew/opt/arm-none-eabi-binutils/bin:/opt/homebrew/opt/avr-gcc@8/bin:$PATH"
 
-# My keyboards
-declare -A KEYBOARDS=(
-    ["totem"]="geigeigeist/totem"
-    ["crkbd"]="crkbd/rev1"
-    ["sofle"]="sofle/rev1"
-    ["lotus58"]="tweetydabird/lotus58"
-    ["lily58"]="lily58/r2g"
-)
+get_keyboard_path() {
+    case "$1" in
+        totem)   echo "geigeigeist/totem" ;;
+        crkbd)   echo "crkbd/rev1" ;;
+        sofle)   echo "sofle/rev1" ;;
+        lotus58) echo "tweetydabird/lotus58" ;;
+        lily58)  echo "lily58/r2g" ;;
+        *)       echo "" ;;
+    esac
+}
 
-# Keyboards that need CONVERT_TO flag (promicro form factor with RP2040)
-declare -A CONVERTERS=(
-    ["sofle"]="promicro_rp2040"
-)
+get_converter() {
+    case "$1" in
+        sofle) echo "promicro_rp2040" ;;
+        *)     echo "" ;;
+    esac
+}
 
 show_usage() {
     echo "Usage: $0 <keyboard-name>"
     echo ""
     echo "Available keyboards:"
-    for name in "${!KEYBOARDS[@]}"; do
-        printf "  %-10s -> %s\n" "$name" "${KEYBOARDS[$name]}"
-    done
+    echo "  totem      -> geigeigeist/totem"
+    echo "  crkbd      -> crkbd/rev1"
+    echo "  sofle      -> sofle/rev1 (CONVERT_TO=promicro_rp2040)"
+    echo "  lotus58    -> tweetydabird/lotus58"
+    echo "  lily58     -> lily58/r2g"
     echo ""
     echo "Example: $0 totem"
 }
@@ -41,7 +47,7 @@ if [ -z "$1" ]; then
 fi
 
 KEYBOARD_NAME="$1"
-KEYBOARD_PATH="${KEYBOARDS[$KEYBOARD_NAME]}"
+KEYBOARD_PATH=$(get_keyboard_path "$KEYBOARD_NAME")
 
 if [ -z "$KEYBOARD_PATH" ]; then
     echo "Error: Unknown keyboard '$KEYBOARD_NAME'"
@@ -52,7 +58,7 @@ fi
 
 cd "$SCRIPT_DIR"
 
-CONVERTER="${CONVERTERS[$KEYBOARD_NAME]}"
+CONVERTER=$(get_converter "$KEYBOARD_NAME")
 if [ -n "$CONVERTER" ]; then
     echo "Building $KEYBOARD_NAME ($KEYBOARD_PATH:vial) with CONVERT_TO=$CONVERTER..."
     make "${KEYBOARD_PATH}:vial" CONVERT_TO="$CONVERTER"
