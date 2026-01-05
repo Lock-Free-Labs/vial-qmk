@@ -23,7 +23,7 @@ get_keyboard_path() {
 
 get_converter() {
     case "$1" in
-        sofle) echo "promicro_rp2040" ;;
+        sofle) echo "rp2040_ce" ;;
         *)     echo "" ;;
     esac
 }
@@ -41,7 +41,7 @@ show_usage() {
     echo "Available keyboards:"
     echo "  totem      -> geigeigeist/totem"
     echo "  crkbd      -> crkbd/rev1"
-    echo "  sofle      -> sofle/rev1:bertotrackpad (CONVERT_TO=promicro_rp2040)"
+    echo "  sofle      -> sofle/rev1:bertotrackpad (CONVERT_TO=rp2040_ce)"
     echo "  lotus58    -> tweetydabird/lotus58"
     echo "  lily58     -> lily58/r2g"
     echo ""
