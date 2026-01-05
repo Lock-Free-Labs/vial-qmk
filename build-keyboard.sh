@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Build script for QMK keyboards with proper toolchain PATH
 # Usage: ./build-keyboard <keyboard> [keymap]
 # Example: ./build-keyboard geigeigeist/totem vial

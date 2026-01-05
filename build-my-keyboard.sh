@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Build script for my keyboards
 # Usage: ./build-my-keyboard <keyboard-name>
 # Example: ./build-my-keyboard totem
