@@ -118,7 +118,7 @@
  */
 // #define EE_HANDS
 
-#define RGB_MATRIX_MAXIMUM_BRIGHTNESS 127
+#define RGB_MATRIX_MAXIMUM_BRIGHTNESS 0  // Disabled - causes power issues
 #define RGB_MATRIX_DEFAULT_HUE 32
 #define RGB_MATRIX_DEFAULT_SAT 127
 #define RGB_MATRIX_DEFAULT_SPD 32
