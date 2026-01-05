@@ -16,6 +16,13 @@
 
 #pragma once
 
+<<<<<<<< HEAD:keyboards/tweetydabird/kbh/rp2040_ce/halconf.h
 #define HAL_USE_I2C TRUE
 
 #include_next <halconf.h>
+========
+#define HAL_USE_SPI TRUE
+
+#include_next <halconf.h>
+
+>>>>>>>> vial-kb/vial:keyboards/deemen17/de80/halconf.h
