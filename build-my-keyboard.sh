@@ -19,6 +19,11 @@ declare -A KEYBOARDS=(
     ["lily58"]="lily58/r2g"
 )
 
+# Keyboards that need CONVERT_TO flag (promicro form factor with RP2040)
+declare -A CONVERTERS=(
+    ["sofle"]="promicro_rp2040"
+)
+
 show_usage() {
     echo "Usage: $0 <keyboard-name>"
     echo ""
@@ -46,5 +51,12 @@ if [ -z "$KEYBOARD_PATH" ]; then
 fi
 
 cd "$SCRIPT_DIR"
-echo "Building $KEYBOARD_NAME ($KEYBOARD_PATH:vial)..."
-make "${KEYBOARD_PATH}:vial"
+
+CONVERTER="${CONVERTERS[$KEYBOARD_NAME]}"
+if [ -n "$CONVERTER" ]; then
+    echo "Building $KEYBOARD_NAME ($KEYBOARD_PATH:vial) with CONVERT_TO=$CONVERTER..."
+    make "${KEYBOARD_PATH}:vial" CONVERT_TO="$CONVERTER"
+else
+    echo "Building $KEYBOARD_NAME ($KEYBOARD_PATH:vial)..."
+    make "${KEYBOARD_PATH}:vial"
+fi
