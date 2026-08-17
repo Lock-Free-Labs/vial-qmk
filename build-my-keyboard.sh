@@ -67,8 +67,12 @@ get_converter() {
 # A deprecated converter name carries no converter.mk. It carries a
 # pre_converter.mk that names the converter that took its place, so the
 # function follows that name once. QMK chains no deeper than one name today.
+#
+# A hop leaves this function on the replacement name. The error below keeps the
+# name of the caller too, because the caller knows that name alone.
 converter_bootloader() {
     local converter="$1"
+    local asked_converter="$1"
     local file answers answer replacement
 
     for _ in 1 2; do
@@ -104,7 +108,10 @@ converter_bootloader() {
         converter="$replacement"
     done
 
-    echo "Error: no converter of QMK names a bootloader for $converter." >&2
+    echo "Error: no converter of QMK names a bootloader for $asked_converter." >&2
+    if [ "$converter" != "$asked_converter" ]; then
+        echo "QMK deprecates $asked_converter, and $converter took its place." >&2
+    fi
     echo "Look for platforms/*/converters/*_to_$converter/converter.mk." >&2
     return 1
 }
