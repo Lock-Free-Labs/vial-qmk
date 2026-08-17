@@ -80,6 +80,34 @@ write_config() {
     printf '%s\n' "$body" > "$sandbox/tree/keyboards/$relative_path"
 }
 
+# The two file names that carry a converter definition.
+CONVERTER_MK_NAME='converter.mk'
+PRE_CONVERTER_MK_NAME='pre_converter.mk'
+
+# Writes a converter definition into the sandbox tree. Give the platform
+# directory, the converter directory name, and the body.
+#
+# A converter replaces the board of a keyboard, so it replaces the bootloader
+# too. QMK keeps that bootloader in this file, and the script reads it from
+# here. The QMK CLI cannot answer for it, because the CLI reads the keyboard
+# and reports the board that the keyboard names.
+write_converter() {
+    local sandbox="$1" platform="$2" directory="$3" body="$4"
+    local converter_dir="$sandbox/tree/platforms/$platform/converters/$directory"
+    mkdir -p "$converter_dir"
+    printf '%s\n' "$body" > "$converter_dir/$CONVERTER_MK_NAME"
+}
+
+# Writes a pre_converter.mk into the sandbox tree, with the same arguments.
+# QMK gives a deprecated converter name this file alone, and the file names the
+# converter that took its place.
+write_pre_converter() {
+    local sandbox="$1" platform="$2" directory="$3" body="$4"
+    local converter_dir="$sandbox/tree/platforms/$platform/converters/$directory"
+    mkdir -p "$converter_dir"
+    printf '%s\n' "$body" > "$converter_dir/$PRE_CONVERTER_MK_NAME"
+}
+
 # The two file names that make a directory a keymap.
 KEYMAP_C_NAME='keymap.c'
 KEYMAP_JSON_NAME='keymap.json'
@@ -339,13 +367,108 @@ test_a_silent_qmk_cli_stops_the_build() {
     assert_refused "bootloader"
 }
 
-test_a_converted_keyboard_that_needs_a_side_is_refused() {
-    start_test "a converter plus a side is refused, because the bootloader changes"
+# The converter of the sandbox sofle, and the bootloader that it carries.
+SANDBOX_CONVERTER_DIR='promicro_to_rp2040_ce'
+SANDBOX_CONVERTER_BOOTLOADER='BOOTLOADER := rp2040'
+
+# A converter replaces the board, so it replaces the bootloader of the build.
+# The QMK CLI reads the keyboard alone, and it reports the board that the
+# keyboard names. Thus the CLI answers for hardware that a converted build
+# never runs, and the script must read the converter instead.
+#
+# QMK_BOOTLOADER is caterina here, which is an AVR bootloader and gives an
+# avrdude target. The converter names rp2040. A script that reads the CLI takes
+# caterina and flashes a UF2 board with avrdude, so this test fails on the
+# answer that the CLI gives.
+test_a_converted_keyboard_that_needs_a_side_takes_the_converter_bootloader() {
+    start_test "a converter plus a side takes the bootloader of the converter"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    write_converter "$sandbox" chibios "$SANDBOX_CONVERTER_DIR" \
+        "$SANDBOX_CONVERTER_BOOTLOADER"
+    MAKE_ARTIFACT="sofle_rev1_bertotrackpad_rp2040_ce.uf2" QMK_BOOTLOADER=caterina \
+        run_in_sandbox "$sandbox" sofle left
+    unset MAKE_ARTIFACT
+    unset QMK_BOOTLOADER
+    assert_make_argv "sofle/rev1:bertotrackpad:uf2-split-left CONVERT_TO=rp2040_ce"
+}
+
+# The sided name reaches a converted build too. platforms/chibios/flash.mk:50-56
+# adds -DINIT_EE_HANDS_LEFT for `uf2-split-left`, so the two halves hold
+# different bytes, and both files are worth a name.
+test_a_converted_sided_build_keeps_the_file_under_a_sided_name() {
+    start_test "a converted sided build renames the firmware to hold the side"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    write_converter "$sandbox" chibios "$SANDBOX_CONVERTER_DIR" \
+        "$SANDBOX_CONVERTER_BOOTLOADER"
+    MAKE_ARTIFACT="sofle_rev1_bertotrackpad_rp2040_ce.uf2" \
+        run_in_sandbox "$sandbox" sofle left
+    unset MAKE_ARTIFACT
+    assert_file_exists "$sandbox/tree/sofle_rev1_bertotrackpad_rp2040_ce_left.uf2"
+}
+
+# A converter that QMK does not define leaves the script with no bootloader. A
+# guess there flashes a board with the wrong tool, so the script must refuse and
+# name the converter.
+test_a_converter_that_qmk_does_not_define_is_refused() {
+    start_test "a converter with no definition in QMK is refused, and named"
     local sandbox
     sandbox="$(new_sandbox)"
     write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
     QMK_BOOTLOADER=caterina run_in_sandbox "$sandbox" sofle left
+    unset QMK_BOOTLOADER
     assert_refused "rp2040_ce"
+}
+
+# QMK gives a deprecated converter name a pre_converter.mk and no converter.mk.
+# That file names the converter that took its place, and the bootloader lives
+# with the replacement. The script follows that name.
+test_a_deprecated_converter_follows_its_replacement() {
+    start_test "a converter that names a replacement takes the bootloader of it"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    write_pre_converter "$sandbox" chibios "$SANDBOX_CONVERTER_DIR" \
+        'ACTIVE_CONVERTER:=sparkfun_pm2040'
+    write_converter "$sandbox" chibios promicro_to_sparkfun_pm2040 \
+        "$SANDBOX_CONVERTER_BOOTLOADER"
+    MAKE_ARTIFACT="sofle_rev1_bertotrackpad_rp2040_ce.uf2" \
+        run_in_sandbox "$sandbox" sofle left
+    unset MAKE_ARTIFACT
+    assert_make_argv "sofle/rev1:bertotrackpad:uf2-split-left CONVERT_TO=rp2040_ce"
+}
+
+# QMK names one converter directory for each board that the converter replaces,
+# such as promicro_to_rp2040_ce and elite_c_to_rp2040_ce. Every one of them
+# names the same bootloader today. Two answers would leave the script with no
+# way to pick, and a pick between two bootloaders is a guess.
+test_converters_that_disagree_on_the_bootloader_are_refused() {
+    start_test "converters that name two bootloaders are refused, and named"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    write_converter "$sandbox" chibios "$SANDBOX_CONVERTER_DIR" \
+        "$SANDBOX_CONVERTER_BOOTLOADER"
+    write_converter "$sandbox" chibios elite_c_to_rp2040_ce 'BOOTLOADER := stm32-dfu'
+    run_in_sandbox "$sandbox" sofle left
+    assert_refused "rp2040_ce"
+}
+
+# A converter names a bootloader that the case table of the script does not
+# hold. The script must refuse it exactly as it refuses an unmapped bootloader
+# from the QMK CLI.
+test_a_converter_bootloader_with_no_split_target_is_refused() {
+    start_test "a converter bootloader with no split target is refused, and named"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    write_converter "$sandbox" chibios "$SANDBOX_CONVERTER_DIR" \
+        'BOOTLOADER := bootloader-from-mars'
+    run_in_sandbox "$sandbox" sofle left
+    assert_refused "bootloader-from-mars"
 }
 
 test_a_split_handed_keyboard_needs_a_side() {
@@ -729,13 +852,18 @@ test_the_real_tree_gives_the_expected_answer() {
 
 # Every keyboard of this repository that needs a side, and the make target that
 # the real tree gives for its left half. A keyboard that asks for a side must
-# also name a target that its own platform defines. The Totem is RP2040 and
-# takes a ChibiOS target. The wired Corne is a Pro Micro on caterina, and it
-# takes an AVR target. A single hardcoded target family would serve one and
-# break the other.
+# also name a target that its own platform defines.
+#
+# The two rows reach the bootloader by two different roads. The Totem names its
+# own board, so the QMK CLI answers for it. The wired Corne names a Pro Micro
+# and converts to rp2040_ce, so the CLI answers caterina, which is the board
+# that the converter replaces. Only the converter holds the true answer.
+#
+# Both roads end at a UF2 target today. The sandbox tests above hold the AVR,
+# the STM32, and the refused answers, so no bootloader family loses its test.
 REAL_TREE_SIDED_ROWS=(
     "totem|geigeigeist/totem:vial:uf2-split-left"
-    "crkbd|crkbd/rev1:vial:avrdude-split-left"
+    "crkbd|crkbd/rev1:vial:uf2-split-left CONVERT_TO=rp2040_ce"
 )
 
 test_the_real_tree_sided_rows_cover_every_split_handed_keyboard() {
@@ -812,7 +940,12 @@ test_an_stm32_keyboard_flashes_with_dfu_util
 test_a_wb32_keyboard_is_refused
 test_an_unknown_bootloader_is_refused
 test_a_silent_qmk_cli_stops_the_build
-test_a_converted_keyboard_that_needs_a_side_is_refused
+test_a_converted_keyboard_that_needs_a_side_takes_the_converter_bootloader
+test_a_converted_sided_build_keeps_the_file_under_a_sided_name
+test_a_converter_that_qmk_does_not_define_is_refused
+test_a_deprecated_converter_follows_its_replacement
+test_converters_that_disagree_on_the_bootloader_are_refused
+test_a_converter_bootloader_with_no_split_target_is_refused
 test_an_unknown_keyboard_writes_its_error_to_stderr
 test_an_unknown_side_writes_its_error_to_stderr
 test_a_missing_side_writes_its_error_to_stderr
