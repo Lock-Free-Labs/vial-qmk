@@ -15,7 +15,14 @@
 #
 # `./test-build-my-keyboard.sh` tests this script.
 
-set -e
+# -u stops the script on an unset variable. The script defaults every optional
+# argument with `${1:-}`, and it sets every other variable before it reads it.
+#
+# Do not add `pipefail`. `split_flash_target` runs `qmk info | sed`, and it
+# expects a failing QMK CLI to give an empty answer. The function then names
+# that keyboard in its own error. `pipefail` would stop the script first, and
+# the reader would lose the name.
+set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
