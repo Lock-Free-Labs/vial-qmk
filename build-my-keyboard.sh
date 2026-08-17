@@ -72,7 +72,20 @@ uses_ee_hands() {
         walked="$walked/$part"
         config_files+=("$walked/config.h" "$walked/post_config.h")
     done
-    config_files+=("$keyboard_dir/keymaps/$keymap/config.h")
+    # QMK looks for the keymap beside the keyboard, then in each directory above
+    # it, and it takes the first one that holds a keymap.c or a keymap.json. Thus
+    # a keymap deeper in the tree hides every keymap above it, and this walk
+    # reads the one config.h that QMK reads. `crkbd/rev1:vial` needs this walk,
+    # because that keymap lives at `keyboards/crkbd/keymaps/vial`.
+    local level="$keyboard_dir"
+    while [ "$level" != "$SCRIPT_DIR/keyboards" ] && [ "$level" != "/" ]; do
+        if [ -f "$level/keymaps/$keymap/keymap.c" ] ||
+           [ -f "$level/keymaps/$keymap/keymap.json" ]; then
+            config_files+=("$level/keymaps/$keymap/config.h")
+            break
+        fi
+        level="$(dirname "$level")"
+    done
 
     local file
     for file in "${config_files[@]}"; do
