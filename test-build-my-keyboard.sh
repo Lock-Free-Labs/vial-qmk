@@ -893,6 +893,51 @@ test_the_real_tree_gives_the_expected_sided_target() {
     done
 }
 
+# --- The shell scripts themselves -------------------------------------------
+#
+# ShellCheck reads the scripts of this repository. A review found two ShellCheck
+# problems in one file at one time, so a reader alone does not hold this line.
+
+# The command that installs shellcheck on this machine.
+SHELLCHECK_INSTALL_COMMAND='brew install shellcheck'
+
+# Every shell script at the root of this repository. Add a script to this list,
+# and shellcheck reads it too. Never name a script anywhere else, because a
+# second list drifts from this one.
+ROOT_SHELL_SCRIPTS=(
+    build-my-keyboard.sh
+    test-build-my-keyboard.sh
+)
+
+# Runs shellcheck on the script, and reports what it found. Give the path below
+# the repository root.
+#
+# The severity stays at the default, which reports every message. SC2086 comes
+# in at the info level, so a stricter severity drops it.
+#
+# The test fails closed. When shellcheck is not on PATH, it fails and names the
+# install command. It never skips, because a skip prints no failure, and a
+# reader then reads a hole in the coverage as a clean run.
+check_with_shellcheck() {
+    local script="$1" findings
+    start_test "shellcheck finds no problem in $script"
+    if ! command -v shellcheck >/dev/null 2>&1; then
+        fail "shellcheck is not on PATH. Install it with: $SHELLCHECK_INSTALL_COMMAND"
+    elif ! findings="$(shellcheck "$TEST_DIR/$script" 2>&1)"; then
+        fail "shellcheck reports:
+$findings"
+    else
+        pass
+    fi
+}
+
+test_the_root_shell_scripts_pass_shellcheck() {
+    local script
+    for script in "${ROOT_SHELL_SCRIPTS[@]}"; do
+        check_with_shellcheck "$script"
+    done
+}
+
 # --- The runner -------------------------------------------------------------
 
 cleanup() {
@@ -955,6 +1000,7 @@ test_the_real_tree_rows_cover_every_mapped_keyboard
 test_the_real_tree_gives_the_expected_answer
 test_the_real_tree_sided_rows_cover_every_split_handed_keyboard
 test_the_real_tree_gives_the_expected_sided_target
+test_the_root_shell_scripts_pass_shellcheck
 
 printf '\n%d passed, %d failed\n' "$PASS_COUNT" "$FAIL_COUNT"
 [ "$FAIL_COUNT" -eq 0 ]
