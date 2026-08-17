@@ -178,24 +178,33 @@ split_flash_target() {
     esac
 }
 
+# Shows the usage on stderr.
+#
+# The script has no help flag, so it prints the usage on three paths only: no
+# argument, an unknown keyboard, and an unknown side. Each of the three then
+# stops the script with a non-zero exit, and no successful build prints the
+# usage. Thus the usage is part of a refusal, and it takes the stream that the
+# Error: lines take. Stdout then holds the build progress alone.
 show_usage() {
-    echo "Usage: $0 <keyboard-name> [left|right]"
-    echo ""
-    echo "Available keyboards:"
-    echo "  totem      -> geigeigeist/totem"
-    echo "  crkbd      -> crkbd/rev1"
-    echo "  sofle      -> sofle/rev1:bertotrackpad (CONVERT_TO=rp2040_ce)"
-    echo "  lotus58    -> tweetydabird/lotus58"
-    echo "  lily58     -> lily58/r2g"
-    echo ""
-    echo "A keyboard that defines EE_HANDS needs a side. Build it twice, once"
-    echo "for each half. Every other keyboard takes one file and no side."
-    echo ""
-    echo "A build with a side also flashes that half. The bootloader of the"
-    echo "board sets the tool, and the tool sets what the build waits for. A UF2"
-    echo "board gives a drive. An AVR board gives a serial port or a DFU device."
-    echo ""
-    echo "Example: $0 totem left"
+    {
+        echo "Usage: $0 <keyboard-name> [left|right]"
+        echo ""
+        echo "Available keyboards:"
+        echo "  totem      -> geigeigeist/totem"
+        echo "  crkbd      -> crkbd/rev1"
+        echo "  sofle      -> sofle/rev1:bertotrackpad (CONVERT_TO=rp2040_ce)"
+        echo "  lotus58    -> tweetydabird/lotus58"
+        echo "  lily58     -> lily58/r2g"
+        echo ""
+        echo "A keyboard that defines EE_HANDS needs a side. Build it twice, once"
+        echo "for each half. Every other keyboard takes one file and no side."
+        echo ""
+        echo "A build with a side also flashes that half. The bootloader of the"
+        echo "board sets the tool, and the tool sets what the build waits for. A UF2"
+        echo "board gives a drive. An AVR board gives a serial port or a DFU device."
+        echo ""
+        echo "Example: $0 totem left"
+    } >&2
 }
 
 if [ -z "${1:-}" ]; then
@@ -208,15 +217,15 @@ SIDE="${2:-}"
 KEYBOARD_PATH=$(get_keyboard_path "$KEYBOARD_NAME")
 
 if [ -z "$KEYBOARD_PATH" ]; then
-    echo "Error: Unknown keyboard '$KEYBOARD_NAME'"
-    echo ""
+    echo "Error: Unknown keyboard '$KEYBOARD_NAME'" >&2
+    echo "" >&2
     show_usage
     exit 1
 fi
 
 if [ -n "$SIDE" ] && [ "$SIDE" != "left" ] && [ "$SIDE" != "right" ]; then
-    echo "Error: Unknown side '$SIDE'. The side is left or right."
-    echo ""
+    echo "Error: Unknown side '$SIDE'. The side is left or right." >&2
+    echo "" >&2
     show_usage
     exit 1
 fi
@@ -228,18 +237,18 @@ KEYMAP=$(get_keymap "$KEYBOARD_NAME")
 
 if uses_ee_hands "$KEYBOARD_PATH" "$KEYMAP"; then
     if [ -z "$SIDE" ]; then
-        echo "Error: $KEYBOARD_NAME defines EE_HANDS, so each half needs its own build."
-        echo "Name the side, and run the script once for each half:"
-        echo ""
-        echo "    $0 $KEYBOARD_NAME left"
-        echo "    $0 $KEYBOARD_NAME right"
+        echo "Error: $KEYBOARD_NAME defines EE_HANDS, so each half needs its own build." >&2
+        echo "Name the side, and run the script once for each half:" >&2
+        echo "" >&2
+        echo "    $0 $KEYBOARD_NAME left" >&2
+        echo "    $0 $KEYBOARD_NAME right" >&2
         exit 1
     fi
 elif [ -n "$SIDE" ]; then
-    echo "Error: $KEYBOARD_NAME takes one file for both halves, so it accepts no side."
-    echo "It defines no EE_HANDS. Run:"
-    echo ""
-    echo "    $0 $KEYBOARD_NAME"
+    echo "Error: $KEYBOARD_NAME takes one file for both halves, so it accepts no side." >&2
+    echo "It defines no EE_HANDS. Run:" >&2
+    echo "" >&2
+    echo "    $0 $KEYBOARD_NAME" >&2
     exit 1
 fi
 
