@@ -1,0 +1,827 @@
+#!/usr/bin/env bash
+# Tests for build-my-keyboard.sh.
+#
+# Usage: ./test-build-my-keyboard.sh
+#
+# Each test runs the script inside a private sandbox. The sandbox holds a fake
+# QMK tree and a fake `make` that records its arguments and runs no build. Thus
+# a test proves which make target the script chooses, and it compiles nothing.
+#
+# `mktemp -d` creates each sandbox, so two concurrent runs of this file never
+# share a path. Never replace it with a fixed name under /tmp.
+
+set -u
+
+TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_UNDER_TEST="$TEST_DIR/build-my-keyboard.sh"
+
+PASS_COUNT=0
+FAIL_COUNT=0
+CURRENT_TEST=""
+SANDBOXES=()
+
+# --- The sandbox ------------------------------------------------------------
+
+# Creates a sandbox and echoes its path. The sandbox holds `bin/make`, a copy of
+# the script under test, and a keyboard tree with no config.h. Each keyboard
+# gets its keymap at the mapped level, which is the usual shape. A test that
+# needs a `config.h`, or a keymap at a different level, writes it itself. Thus
+# every test states its own fixture.
+new_sandbox() {
+    local sandbox
+    sandbox="$(mktemp -d "${TMPDIR:-/tmp}/build-my-keyboard-test-$$-XXXXXXXX")"
+    SANDBOXES+=("$sandbox")
+
+    mkdir -p "$sandbox/bin" "$sandbox/tree"
+    cp "$SCRIPT_UNDER_TEST" "$sandbox/tree/build-my-keyboard.sh"
+
+    local keyboard
+    for keyboard in \
+        geigeigeist/totem:vial \
+        sofle/rev1:bertotrackpad \
+        crkbd/rev1:vial \
+        lily58/r2g:vial \
+        tweetydabird/lotus58:vial
+    do
+        mkdir -p "$sandbox/tree/keyboards/${keyboard%%:*}"
+        write_keymap "$sandbox" "${keyboard%%:*}/keymaps/${keyboard##*:}"
+    done
+
+    cat > "$sandbox/bin/make" <<'SHIM'
+#!/usr/bin/env bash
+printf '%s' "$*" > "$MAKE_ARGV_FILE"
+if [ -n "${MAKE_ARTIFACT:-}" ]; then
+    : > "$MAKE_ARTIFACT"
+fi
+SHIM
+    chmod +x "$sandbox/bin/make"
+
+    # The script asks the QMK CLI for the bootloader, because the make target
+    # that writes handedness differs per bootloader. This shim answers with
+    # QMK_BOOTLOADER. The sentinel `none` makes it answer nothing, which is what
+    # a QMK CLI that cannot read the keyboard does.
+    # It lives outside `bin`, so a test against the real tree can take the fake
+    # `make` and leave the real QMK CLI in place.
+    mkdir -p "$sandbox/qmk-bin"
+    cat > "$sandbox/qmk-bin/qmk" <<'SHIM'
+#!/usr/bin/env bash
+[ "${QMK_BOOTLOADER:-}" = "none" ] && exit 0
+printf 'bootloader: %s\n' "${QMK_BOOTLOADER:-rp2040}"
+SHIM
+    chmod +x "$sandbox/qmk-bin/qmk"
+
+    printf '%s' "$sandbox"
+}
+
+# Writes a config.h into the sandbox tree. Give the path below `keyboards/`.
+write_config() {
+    local sandbox="$1" relative_path="$2" body="$3"
+    mkdir -p "$sandbox/tree/keyboards/$(dirname "$relative_path")"
+    printf '%s\n' "$body" > "$sandbox/tree/keyboards/$relative_path"
+}
+
+# The two file names that make a directory a keymap.
+KEYMAP_C_NAME='keymap.c'
+KEYMAP_JSON_NAME='keymap.json'
+
+# Puts a keymap into the sandbox tree. Give the keymap directory below
+# `keyboards/`, and the keymap file name. The name defaults to keymap.c. QMK
+# finds a keymap by that file, so the directory alone is not a keymap. The
+# keymap directory sets which config.h QMK reads.
+write_keymap() {
+    local sandbox="$1" relative_path="$2" file_name="${3:-$KEYMAP_C_NAME}"
+    local body='// a keymap'
+    if [ "$file_name" = "$KEYMAP_JSON_NAME" ]; then
+        body='{}'
+    fi
+    mkdir -p "$sandbox/tree/keyboards/$relative_path"
+    printf '%s\n' "$body" > "$sandbox/tree/keyboards/$relative_path/$file_name"
+}
+
+# Removes a directory from the sandbox tree. Give the path below `keyboards/`.
+# A test uses it to take the keymaps away from one level of the tree.
+remove_from_tree() {
+    local sandbox="$1" relative_path="$2"
+    rm -rf "${sandbox:?}/tree/keyboards/$relative_path"
+}
+
+# Runs the script under test, and records what each stream held. Sets
+# STDOUT_TEXT, STDERR_TEXT, OUTPUT, STATUS, and MAKE_ARGV. OUTPUT holds both
+# streams together, and STDOUT_TEXT and STDERR_TEXT hold them apart, because a
+# test asserts which stream carries an error. MAKE_ARGV stays empty when the
+# script never reaches make.
+#
+# Give the sandbox, the directory to run the script in, and the PATH for the
+# run. Every caller takes the fake `make` from the sandbox, so the run compiles
+# nothing.
+capture_run() {
+    local sandbox="$1" work_dir="$2" run_path="$3"
+    shift 3
+
+    local argv_file="$sandbox/make-argv.txt"
+    local stderr_file="$sandbox/stderr.txt"
+    rm -f "$argv_file" "$stderr_file"
+
+    STDOUT_TEXT="$(
+        cd "$work_dir" &&
+        PATH="$run_path" \
+        MAKE_ARGV_FILE="$argv_file" \
+        MAKE_ARTIFACT="${MAKE_ARTIFACT:-}" \
+        QMK_BOOTLOADER="${QMK_BOOTLOADER:-}" \
+        ./build-my-keyboard.sh "$@" 2>"$stderr_file"
+    )"
+    STATUS=$?
+    STDERR_TEXT="$(cat "$stderr_file" 2>/dev/null || true)"
+    OUTPUT="$STDOUT_TEXT
+$STDERR_TEXT"
+    MAKE_ARGV="$(cat "$argv_file" 2>/dev/null || true)"
+}
+
+# Runs the script against the fake keyboard tree of the sandbox, and against the
+# fake QMK CLI.
+run_in_sandbox() {
+    local sandbox="$1"
+    shift
+    capture_run "$sandbox" "$sandbox/tree" "$sandbox/bin:$sandbox/qmk-bin:$PATH" "$@"
+}
+
+# --- The assertions ---------------------------------------------------------
+
+start_test() {
+    CURRENT_TEST="$1"
+}
+
+fail() {
+    FAIL_COUNT=$((FAIL_COUNT + 1))
+    printf 'FAIL  %s\n      %s\n' "$CURRENT_TEST" "$1"
+}
+
+pass() {
+    PASS_COUNT=$((PASS_COUNT + 1))
+    printf 'ok    %s\n' "$CURRENT_TEST"
+}
+
+assert_make_argv() {
+    local expected="$1"
+    if [ "$MAKE_ARGV" = "$expected" ]; then
+        pass
+    else
+        fail "make wanted [$expected], make got [$MAKE_ARGV]"
+    fi
+}
+
+assert_refused() {
+    local expected_text="$1"
+    if [ "$STATUS" -eq 0 ]; then
+        fail "wanted a non-zero exit, got 0"
+    elif [ -n "$MAKE_ARGV" ]; then
+        fail "wanted no make call, got [$MAKE_ARGV]"
+    elif [[ "$OUTPUT" != *"$expected_text"* ]]; then
+        fail "wanted the message to hold [$expected_text], got [$OUTPUT]"
+    else
+        pass
+    fi
+}
+
+# Asserts that stderr holds the text, and that stdout holds no part of it. An
+# error on stdout mixes the refusal into the build progress, and a caller that
+# keeps stdout for the progress then reads the refusal as progress.
+assert_stderr_holds() {
+    local expected_text="$1"
+    if [[ "$STDERR_TEXT" != *"$expected_text"* ]]; then
+        fail "wanted stderr to hold [$expected_text], got [$STDERR_TEXT]"
+    elif [[ "$STDOUT_TEXT" == *"$expected_text"* ]]; then
+        fail "wanted stdout to hold no [$expected_text], got [$STDOUT_TEXT]"
+    else
+        pass
+    fi
+}
+
+assert_file_exists() {
+    local path="$1"
+    if [ -f "$path" ]; then
+        pass
+    else
+        fail "wanted the file [$path], and it does not exist"
+    fi
+}
+
+assert_file_absent() {
+    local path="$1"
+    if [ -e "$path" ]; then
+        fail "wanted no file [$path], and it exists"
+    else
+        pass
+    fi
+}
+
+# Asserts that the build finished, and that its output holds the text.
+assert_output_holds() {
+    local expected_text="$1"
+    if [ "$STATUS" -ne 0 ]; then
+        fail "wanted a zero exit, got $STATUS, output [$OUTPUT]"
+    elif [[ "$OUTPUT" != *"$expected_text"* ]]; then
+        fail "wanted the output to hold [$expected_text], got [$OUTPUT]"
+    else
+        pass
+    fi
+}
+
+# Asserts that the script stopped with a non-zero exit, and that its output
+# holds the text. The script runs make first here, so assert_refused, which
+# also wants no make call, does not fit.
+assert_stopped_with() {
+    local expected_text="$1"
+    if [ "$STATUS" -eq 0 ]; then
+        fail "wanted a non-zero exit, got 0, output [$OUTPUT]"
+    elif [[ "$OUTPUT" != *"$expected_text"* ]]; then
+        fail "wanted the message to hold [$expected_text], got [$OUTPUT]"
+    else
+        pass
+    fi
+}
+
+# --- The tests --------------------------------------------------------------
+
+EE_HANDS_CONFIG='#pragma once
+#define EE_HANDS'
+
+NO_EE_HANDS_CONFIG='#pragma once
+#define TAPPING_TERM 170'
+
+test_left_side_picks_the_split_left_target() {
+    start_test "a left side gives the uf2-split-left target"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" totem left
+    assert_make_argv "geigeigeist/totem:vial:uf2-split-left"
+}
+
+test_right_side_picks_the_split_right_target() {
+    start_test "a right side gives the uf2-split-right target"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" totem right
+    assert_make_argv "geigeigeist/totem:vial:uf2-split-right"
+}
+
+test_a_caterina_keyboard_flashes_with_avrdude() {
+    start_test "a caterina keyboard gives the avrdude-split-left target"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=caterina run_in_sandbox "$sandbox" crkbd left
+    assert_make_argv "crkbd/rev1:vial:avrdude-split-left"
+}
+
+test_a_dfu_keyboard_flashes_with_dfu() {
+    start_test "an atmel-dfu keyboard gives the dfu-split-right target"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=atmel-dfu run_in_sandbox "$sandbox" crkbd right
+    assert_make_argv "crkbd/rev1:vial:dfu-split-right"
+}
+
+test_a_uf2boot_keyboard_flashes_with_uf2() {
+    start_test "a uf2boot keyboard gives the uf2-split-left target"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=uf2boot run_in_sandbox "$sandbox" crkbd left
+    unset QMK_BOOTLOADER
+    assert_make_argv "crkbd/rev1:vial:uf2-split-left"
+}
+
+test_an_stm32_keyboard_flashes_with_dfu_util() {
+    start_test "an stm32-dfu keyboard gives the dfu-util-split-left target"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=stm32-dfu run_in_sandbox "$sandbox" crkbd left
+    unset QMK_BOOTLOADER
+    assert_make_argv "crkbd/rev1:vial:dfu-util-split-left"
+}
+
+# `dfu-util-split-left` runs the `dfu-util` target of
+# platforms/chibios/flash.mk:58, and that target runs plain dfu-util through
+# EXEC_DFU_UTIL (lines 41-43). The `flash` rule of the same file sends a WB32
+# board to EXEC_WB32_DFU_UPDATER on MCU_FAMILY, not on the bootloader name
+# (lines 114-115), and that rule runs wb32-dfu-updater_cli. Thus a WB32 board on
+# `dfu-util-split-<side>` takes the wrong tool, and the script must refuse it.
+test_a_wb32_keyboard_is_refused() {
+    start_test "a wb32-dfu keyboard is refused, and named"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=wb32-dfu run_in_sandbox "$sandbox" crkbd left
+    unset QMK_BOOTLOADER
+    assert_refused "wb32-dfu"
+}
+
+test_an_unknown_bootloader_is_refused() {
+    start_test "a bootloader with no split target is refused, and named"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=bootloader-from-mars run_in_sandbox "$sandbox" crkbd left
+    assert_refused "bootloader-from-mars"
+}
+
+test_a_silent_qmk_cli_stops_the_build() {
+    start_test "a QMK CLI that names no bootloader stops the build"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=none run_in_sandbox "$sandbox" crkbd left
+    assert_refused "bootloader"
+}
+
+test_a_converted_keyboard_that_needs_a_side_is_refused() {
+    start_test "a converter plus a side is refused, because the bootloader changes"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=caterina run_in_sandbox "$sandbox" sofle left
+    assert_refused "rp2040_ce"
+}
+
+test_a_split_handed_keyboard_needs_a_side() {
+    start_test "a keyboard with EE_HANDS refuses to build without a side"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" totem
+    assert_refused "EE_HANDS"
+}
+
+test_a_split_handed_keyboard_names_both_sides_in_the_message() {
+    start_test "the refusal names both sides"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" totem
+    assert_refused "totem right"
+}
+
+test_a_single_file_keyboard_refuses_a_side() {
+    start_test "a keyboard without EE_HANDS refuses a side"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    run_in_sandbox "$sandbox" sofle left
+    assert_refused "one file"
+}
+
+test_an_unknown_side_is_refused() {
+    start_test "a side that is not left or right is refused"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" totem sideways
+    assert_refused "sideways"
+}
+
+test_the_converter_keyboard_still_builds() {
+    start_test "the sofle keeps its keymap and its converter"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    run_in_sandbox "$sandbox" sofle
+    assert_make_argv "sofle/rev1:bertotrackpad CONVERT_TO=rp2040_ce"
+}
+
+test_a_plain_keyboard_still_builds() {
+    start_test "the lily58 keeps its plain target"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    run_in_sandbox "$sandbox" lily58
+    assert_make_argv "lily58/r2g:vial"
+}
+
+test_an_unknown_keyboard_is_refused() {
+    start_test "an unknown keyboard name is refused"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    run_in_sandbox "$sandbox" glove80
+    assert_refused "glove80"
+}
+
+test_no_argument_shows_the_usage() {
+    start_test "no argument shows the usage"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    run_in_sandbox "$sandbox"
+    assert_refused "Usage"
+}
+
+test_a_sided_build_keeps_the_file_under_a_sided_name() {
+    start_test "a sided build renames the firmware to hold the side"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h "$EE_HANDS_CONFIG"
+    MAKE_ARTIFACT="geigeigeist_totem_vial.uf2" \
+        run_in_sandbox "$sandbox" totem left
+    unset MAKE_ARTIFACT
+    assert_file_exists "$sandbox/tree/geigeigeist_totem_vial_left.uf2"
+}
+
+# A ChibiOS dfu-util build writes a .bin, and the side reaches the compiler
+# there too: platforms/chibios/flash.mk:50-56 adds -DINIT_EE_HANDS_LEFT for
+# `dfu-util-split-left` exactly as it does for `uf2-split-left`. Thus the two
+# halves hold different bytes, and both files are worth a name.
+test_a_sided_dfu_util_build_keeps_the_bin_under_a_sided_name() {
+    start_test "a sided dfu-util build renames the .bin to hold the side"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    MAKE_ARTIFACT="crkbd_rev1_vial.bin" QMK_BOOTLOADER=stm32-dfu \
+        run_in_sandbox "$sandbox" crkbd left
+    unset MAKE_ARTIFACT
+    unset QMK_BOOTLOADER
+    assert_file_exists "$sandbox/tree/crkbd_rev1_vial_left.bin"
+}
+
+# The sentence that a build prints when the side changes no firmware byte.
+ONE_FILE_TEXT='Both halves take one firmware file'
+
+# The AVR split targets send the handedness through the programmer, from
+# eeprom-lefthand.eep or eeprom-righthand.eep: `dfu-split-left` at
+# platforms/avr/flash.mk:70-74, and `avrdude-split-left` at lines 126-130.
+# Neither target adds a compiler define, so the .hex holds the same bytes for
+# both halves. A sided name on that file would claim a difference that the file
+# does not hold.
+AVR_SIDED_BOOTLOADERS=(caterina atmel-dfu)
+
+test_a_sided_avr_build_keeps_one_file_for_both_halves() {
+    local bootloader sandbox
+    for bootloader in "${AVR_SIDED_BOOTLOADERS[@]}"; do
+        sandbox="$(new_sandbox)"
+        write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+        MAKE_ARTIFACT="crkbd_rev1_vial.hex" QMK_BOOTLOADER="$bootloader" \
+            run_in_sandbox "$sandbox" crkbd left
+        unset MAKE_ARTIFACT
+        unset QMK_BOOTLOADER
+
+        start_test "a $bootloader build keeps the .hex under its plain name"
+        assert_file_exists "$sandbox/tree/crkbd_rev1_vial.hex"
+
+        start_test "a $bootloader build writes no sided .hex"
+        assert_file_absent "$sandbox/tree/crkbd_rev1_vial_left.hex"
+
+        start_test "a $bootloader build says that both halves take one file"
+        assert_output_holds "$ONE_FILE_TEXT"
+    done
+}
+
+# The rename holds the only copy of one half. When the build leaves no file,
+# the rename has nothing to keep, and the next build overwrites the half that
+# this build made. Thus the script must stop, and it must name the files that
+# it looked for.
+test_a_sided_uf2_build_with_no_firmware_stops() {
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" totem left
+
+    start_test "a sided uf2 build that writes no firmware stops the script"
+    assert_stopped_with "geigeigeist_totem_vial.uf2"
+
+    start_test "a sided uf2 build that writes no firmware keeps no sided file"
+    assert_file_absent "$sandbox/tree/geigeigeist_totem_vial_left.uf2"
+}
+
+test_a_commented_define_is_not_a_definition() {
+    start_test "a commented-out EE_HANDS does not make a keyboard split-handed"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h '#pragma once
+// #define EE_HANDS'
+    run_in_sandbox "$sandbox" totem
+    assert_make_argv "geigeigeist/totem:vial"
+}
+
+test_ee_hands_in_the_keymap_config_counts() {
+    start_test "EE_HANDS in the keymap config.h makes a keyboard split-handed"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/keymaps/vial/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" totem
+    assert_refused "EE_HANDS"
+}
+
+test_ee_hands_in_a_keymap_above_the_keyboard_counts() {
+    start_test "EE_HANDS in a keymap above the keyboard directory makes a keyboard split-handed"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    remove_from_tree "$sandbox" crkbd/rev1/keymaps
+    write_keymap "$sandbox" crkbd/keymaps/vial
+    write_config "$sandbox" crkbd/keymaps/vial/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" crkbd
+    assert_refused "EE_HANDS"
+}
+
+test_a_keymap_json_keymap_counts() {
+    start_test "a keymap.json above the keyboard directory also gives the config.h"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    remove_from_tree "$sandbox" crkbd/rev1/keymaps
+    write_keymap "$sandbox" crkbd/keymaps/vial "$KEYMAP_JSON_NAME"
+    write_config "$sandbox" crkbd/keymaps/vial/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" crkbd
+    assert_refused "EE_HANDS"
+}
+
+test_the_deepest_keymap_hides_the_keymaps_above_it() {
+    start_test "a keymap beside the keyboard hides the keymap above it"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_keymap "$sandbox" crkbd/keymaps/vial
+    write_config "$sandbox" crkbd/keymaps/vial/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" crkbd
+    assert_make_argv "crkbd/rev1:vial"
+}
+
+test_ee_hands_in_a_parent_directory_counts() {
+    start_test "EE_HANDS in a parent directory config.h makes a keyboard split-handed"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" sofle
+    assert_refused "EE_HANDS"
+}
+
+test_ee_hands_in_a_post_config_counts() {
+    start_test "EE_HANDS in post_config.h makes a keyboard split-handed"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/post_config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" crkbd
+    assert_refused "EE_HANDS"
+}
+
+test_a_define_that_starts_with_ee_hands_does_not_count() {
+    start_test "a define named EE_HANDS_LEFT is not EE_HANDS"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h '#pragma once
+#define EE_HANDS_LEFT'
+    run_in_sandbox "$sandbox" totem
+    assert_make_argv "geigeigeist/totem:vial"
+}
+
+test_a_define_that_ends_with_ee_hands_does_not_count() {
+    start_test "a define named INIT_EE_HANDS_LEFT is not EE_HANDS"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h '#pragma once
+#define INIT_EE_HANDS_LEFT'
+    run_in_sandbox "$sandbox" totem
+    assert_make_argv "geigeigeist/totem:vial"
+}
+
+test_an_unrelated_define_does_not_count() {
+    start_test "a config.h without EE_HANDS leaves a keyboard on one file"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h "$NO_EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" totem
+    assert_make_argv "geigeigeist/totem:vial"
+}
+
+test_a_missing_keyboard_directory_fails_closed() {
+    start_test "a keyboard directory that does not exist stops the build"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    rm -rf "$sandbox/tree/keyboards/geigeigeist"
+    run_in_sandbox "$sandbox" totem
+    assert_refused "keyboards/geigeigeist/totem"
+}
+
+# --- The streams ------------------------------------------------------------
+#
+# Every error goes to stderr, and the build progress goes to stdout. Thus a
+# caller keeps the progress on stdout, and it still reads the refusal.
+
+test_an_unknown_keyboard_writes_its_error_to_stderr() {
+    start_test "an unknown keyboard writes its error to stderr"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    run_in_sandbox "$sandbox" glove80
+    assert_stderr_holds "Error: Unknown keyboard"
+}
+
+test_an_unknown_side_writes_its_error_to_stderr() {
+    start_test "an unknown side writes its error to stderr"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" totem sideways
+    assert_stderr_holds "Error: Unknown side"
+}
+
+test_a_missing_side_writes_its_error_to_stderr() {
+    start_test "a keyboard that needs a side writes its error to stderr"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" totem
+    assert_stderr_holds "Error: totem defines EE_HANDS"
+}
+
+test_a_side_on_a_single_file_keyboard_writes_its_error_to_stderr() {
+    start_test "a side on a single-file keyboard writes its error to stderr"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    run_in_sandbox "$sandbox" sofle left
+    assert_stderr_holds "Error: sofle takes one file"
+}
+
+# `show_usage` runs on the no-argument path, and on two error paths. Every one
+# of the three then stops the script with a non-zero exit, and no successful
+# build prints the usage. Thus the usage is part of a refusal, and it goes to
+# stderr with the errors.
+test_the_usage_goes_to_stderr() {
+    start_test "the usage goes to stderr"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    run_in_sandbox "$sandbox"
+    assert_stderr_holds "Usage:"
+}
+
+# --- The tests against the real tree ----------------------------------------
+#
+# The sandbox tests prove the logic. These tests prove that the logic reads the
+# real keyboards, so a fixture that drifts from the tree cannot stay green.
+# They cover every keyboard that the script maps, because a keyboard that no
+# test names is a keyboard whose answer nobody checks.
+
+# The answer for a keyboard that needs a side. Any other answer in the table
+# below is the make command line that the script runs.
+NEEDS_A_SIDE='needs-a-side'
+
+# Every keyboard that the script maps, and the answer that this repository
+# gives today. Each answer is a literal. Never compute an answer from the
+# script under test, because a computed answer proves nothing.
+#
+# Three of these keyboards keep the keymap above the mapped directory:
+# crkbd/rev1:vial takes keyboards/crkbd/keymaps/vial, sofle/rev1:bertotrackpad
+# takes keyboards/sofle/keymaps/bertotrackpad, and lily58/r2g:vial takes
+# keyboards/lily58/keymaps/vial.
+REAL_TREE_ROWS=(
+    "totem|$NEEDS_A_SIDE"
+    "crkbd|$NEEDS_A_SIDE"
+    "sofle|sofle/rev1:bertotrackpad CONVERT_TO=rp2040_ce"
+    "lily58|lily58/r2g:vial"
+    "lotus58|tweetydabird/lotus58:vial"
+)
+
+# Runs the script against the real keyboard tree of this repository, with the
+# fake `make` on PATH. Sets the same variables that run_in_sandbox sets. The
+# build compiles nothing, and it writes nothing below `keyboards/`.
+#
+# The PATH holds `bin` only, never `qmk-bin`. Thus the fake `make` builds
+# nothing, and the real QMK CLI answers for the real keyboard.
+run_against_the_real_tree() {
+    local sandbox="$1"
+    shift
+    capture_run "$sandbox" "$TEST_DIR" "$sandbox/bin:$PATH" "$@"
+}
+
+# Answers with every keyboard name that get_keyboard_path maps. The names come
+# from the script itself. Thus a new keyboard with no row in REAL_TREE_ROWS
+# makes the coverage test below fail.
+mapped_keyboard_names() {
+    sed -n '/^get_keyboard_path()/,/^}/p' "$SCRIPT_UNDER_TEST" |
+        sed -n 's/^[[:space:]]*\([a-z0-9][a-z0-9]*\))[[:space:]]*echo "[^"]*".*/\1/p'
+}
+
+test_the_real_tree_rows_cover_every_mapped_keyboard() {
+    start_test "the real-tree table covers every keyboard the script maps"
+    local mapped rows
+    mapped="$(mapped_keyboard_names | sort | tr '\n' ' ')"
+    rows="$(printf '%s\n' "${REAL_TREE_ROWS[@]%%|*}" | sort | tr '\n' ' ')"
+    if [ -z "$mapped" ]; then
+        fail "read no keyboard name from get_keyboard_path in $SCRIPT_UNDER_TEST"
+    elif [ "$mapped" != "$rows" ]; then
+        fail "the script maps [$mapped], and the table covers [$rows]"
+    else
+        pass
+    fi
+}
+
+test_the_real_tree_gives_the_expected_answer() {
+    local row keyboard expected sandbox
+    for row in "${REAL_TREE_ROWS[@]}"; do
+        keyboard="${row%%|*}"
+        expected="${row#*|}"
+        sandbox="$(new_sandbox)"
+        run_against_the_real_tree "$sandbox" "$keyboard"
+        if [ "$expected" = "$NEEDS_A_SIDE" ]; then
+            start_test "the real $keyboard in this repository needs a side"
+            assert_refused "EE_HANDS"
+        else
+            start_test "the real $keyboard in this repository takes one file"
+            assert_make_argv "$expected"
+        fi
+    done
+}
+
+# Every keyboard of this repository that needs a side, and the make target that
+# the real tree gives for its left half. A keyboard that asks for a side must
+# also name a target that its own platform defines. The Totem is RP2040 and
+# takes a ChibiOS target. The wired Corne is a Pro Micro on caterina, and it
+# takes an AVR target. A single hardcoded target family would serve one and
+# break the other.
+REAL_TREE_SIDED_ROWS=(
+    "totem|geigeigeist/totem:vial:uf2-split-left"
+    "crkbd|crkbd/rev1:vial:avrdude-split-left"
+)
+
+test_the_real_tree_sided_rows_cover_every_split_handed_keyboard() {
+    start_test "the sided table covers every keyboard that the real tree sides"
+    local row keyboard sandbox needs=() covered
+    for row in "${REAL_TREE_ROWS[@]}"; do
+        [ "${row#*|}" = "$NEEDS_A_SIDE" ] && needs+=("${row%%|*}")
+    done
+    covered="$(printf '%s\n' "${REAL_TREE_SIDED_ROWS[@]%%|*}" | sort | tr '\n' ' ')"
+    keyboard="$(printf '%s\n' "${needs[@]:-}" | sort | tr '\n' ' ')"
+    if [ "$keyboard" != "$covered" ]; then
+        fail "the real tree sides [$keyboard], and the sided table covers [$covered]"
+    else
+        pass
+    fi
+}
+
+test_the_real_tree_gives_the_expected_sided_target() {
+    local row keyboard expected sandbox
+    for row in "${REAL_TREE_SIDED_ROWS[@]}"; do
+        keyboard="${row%%|*}"
+        expected="${row#*|}"
+        sandbox="$(new_sandbox)"
+        run_against_the_real_tree "$sandbox" "$keyboard" left
+        start_test "the real $keyboard gives the $expected target"
+        assert_make_argv "$expected"
+    done
+}
+
+# --- The runner -------------------------------------------------------------
+
+cleanup() {
+    local sandbox
+    for sandbox in "${SANDBOXES[@]:-}"; do
+        [ -n "$sandbox" ] && rm -rf "$sandbox"
+    done
+}
+trap cleanup EXIT
+
+if [ ! -x "$SCRIPT_UNDER_TEST" ]; then
+    printf 'FAIL  %s is not an executable file\n' "$SCRIPT_UNDER_TEST"
+    exit 1
+fi
+
+test_left_side_picks_the_split_left_target
+test_right_side_picks_the_split_right_target
+test_a_split_handed_keyboard_needs_a_side
+test_a_split_handed_keyboard_names_both_sides_in_the_message
+test_a_single_file_keyboard_refuses_a_side
+test_an_unknown_side_is_refused
+test_the_converter_keyboard_still_builds
+test_a_plain_keyboard_still_builds
+test_an_unknown_keyboard_is_refused
+test_no_argument_shows_the_usage
+test_a_sided_build_keeps_the_file_under_a_sided_name
+test_a_sided_dfu_util_build_keeps_the_bin_under_a_sided_name
+test_a_sided_avr_build_keeps_one_file_for_both_halves
+test_a_sided_uf2_build_with_no_firmware_stops
+test_a_commented_define_is_not_a_definition
+test_ee_hands_in_the_keymap_config_counts
+test_ee_hands_in_a_keymap_above_the_keyboard_counts
+test_a_keymap_json_keymap_counts
+test_the_deepest_keymap_hides_the_keymaps_above_it
+test_ee_hands_in_a_parent_directory_counts
+test_ee_hands_in_a_post_config_counts
+test_a_define_that_starts_with_ee_hands_does_not_count
+test_a_define_that_ends_with_ee_hands_does_not_count
+test_an_unrelated_define_does_not_count
+test_a_missing_keyboard_directory_fails_closed
+test_a_caterina_keyboard_flashes_with_avrdude
+test_a_dfu_keyboard_flashes_with_dfu
+test_a_uf2boot_keyboard_flashes_with_uf2
+test_an_stm32_keyboard_flashes_with_dfu_util
+test_a_wb32_keyboard_is_refused
+test_an_unknown_bootloader_is_refused
+test_a_silent_qmk_cli_stops_the_build
+test_a_converted_keyboard_that_needs_a_side_is_refused
+test_an_unknown_keyboard_writes_its_error_to_stderr
+test_an_unknown_side_writes_its_error_to_stderr
+test_a_missing_side_writes_its_error_to_stderr
+test_a_side_on_a_single_file_keyboard_writes_its_error_to_stderr
+test_the_usage_goes_to_stderr
+test_the_real_tree_rows_cover_every_mapped_keyboard
+test_the_real_tree_gives_the_expected_answer
+test_the_real_tree_sided_rows_cover_every_split_handed_keyboard
+test_the_real_tree_gives_the_expected_sided_target
+
+printf '\n%d passed, %d failed\n' "$PASS_COUNT" "$FAIL_COUNT"
+[ "$FAIL_COUNT" -eq 0 ]
