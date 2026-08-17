@@ -66,13 +66,22 @@ write_config() {
     printf '%s\n' "$body" > "$sandbox/tree/keyboards/$relative_path"
 }
 
+# The two file names that make a directory a keymap.
+KEYMAP_C_NAME='keymap.c'
+KEYMAP_JSON_NAME='keymap.json'
+
 # Puts a keymap into the sandbox tree. Give the keymap directory below
-# `keyboards/`. QMK finds a keymap by its keymap.c, so the directory alone is
-# not a keymap. The keymap directory sets which config.h QMK reads.
+# `keyboards/`, and the keymap file name. The name defaults to keymap.c. QMK
+# finds a keymap by that file, so the directory alone is not a keymap. The
+# keymap directory sets which config.h QMK reads.
 write_keymap() {
-    local sandbox="$1" relative_path="$2"
+    local sandbox="$1" relative_path="$2" file_name="${3:-$KEYMAP_C_NAME}"
+    local body='// a keymap'
+    if [ "$file_name" = "$KEYMAP_JSON_NAME" ]; then
+        body='{}'
+    fi
     mkdir -p "$sandbox/tree/keyboards/$relative_path"
-    printf '%s\n' '// a keymap' > "$sandbox/tree/keyboards/$relative_path/keymap.c"
+    printf '%s\n' "$body" > "$sandbox/tree/keyboards/$relative_path/$file_name"
 }
 
 # Removes a directory from the sandbox tree. Give the path below `keyboards/`.
@@ -283,6 +292,17 @@ test_ee_hands_in_a_keymap_above_the_keyboard_counts() {
     assert_refused "EE_HANDS"
 }
 
+test_a_keymap_json_keymap_counts() {
+    start_test "a keymap.json above the keyboard directory also gives the config.h"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    remove_from_tree "$sandbox" crkbd/rev1/keymaps
+    write_keymap "$sandbox" crkbd/keymaps/vial "$KEYMAP_JSON_NAME"
+    write_config "$sandbox" crkbd/keymaps/vial/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" crkbd
+    assert_refused "EE_HANDS"
+}
+
 test_the_deepest_keymap_hides_the_keymaps_above_it() {
     start_test "a keymap beside the keyboard hides the keymap above it"
     local sandbox
@@ -462,6 +482,7 @@ test_a_sided_build_keeps_the_file_under_a_sided_name
 test_a_commented_define_is_not_a_definition
 test_ee_hands_in_the_keymap_config_counts
 test_ee_hands_in_a_keymap_above_the_keyboard_counts
+test_a_keymap_json_keymap_counts
 test_the_deepest_keymap_hides_the_keymaps_above_it
 test_ee_hands_in_a_parent_directory_counts
 test_ee_hands_in_a_post_config_counts
