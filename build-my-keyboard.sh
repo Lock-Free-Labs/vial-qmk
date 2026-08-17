@@ -69,9 +69,9 @@ get_converter() {
 # function follows that name once. QMK chains no deeper than one name today.
 converter_bootloader() {
     local converter="$1"
-    local hop file answers replacement
+    local file answers answer replacement
 
-    for hop in 1 2; do
+    for _ in 1 2; do
         answers="$(
             for file in "$SCRIPT_DIR"/platforms/*/converters/*_to_"$converter"/converter.mk; do
                 [ -f "$file" ] || continue
@@ -82,7 +82,9 @@ converter_bootloader() {
         if [ -n "$answers" ]; then
             if [ "$(printf '%s\n' "$answers" | wc -l)" -gt 1 ]; then
                 echo "Error: the converters for $converter name more than one bootloader:" >&2
-                printf '    %s\n' $answers >&2
+                while IFS= read -r answer; do
+                    printf '    %s\n' "$answer" >&2
+                done <<< "$answers"
                 echo "This script cannot pick between them. Flash this keyboard by hand." >&2
                 return 1
             fi
