@@ -56,6 +56,20 @@ fi
 SHIM
     chmod +x "$sandbox/bin/make"
 
+    # The script asks the QMK CLI for the bootloader, because the make target
+    # that writes handedness differs per bootloader. This shim answers with
+    # QMK_BOOTLOADER. The sentinel `none` makes it answer nothing, which is what
+    # a QMK CLI that cannot read the keyboard does.
+    # It lives outside `bin`, so a test against the real tree can take the fake
+    # `make` and leave the real QMK CLI in place.
+    mkdir -p "$sandbox/qmk-bin"
+    cat > "$sandbox/qmk-bin/qmk" <<'SHIM'
+#!/usr/bin/env bash
+[ "${QMK_BOOTLOADER:-}" = "none" ] && exit 0
+printf 'bootloader: %s\n' "${QMK_BOOTLOADER:-rp2040}"
+SHIM
+    chmod +x "$sandbox/qmk-bin/qmk"
+
     printf '%s' "$sandbox"
 }
 
@@ -102,9 +116,10 @@ run_in_sandbox() {
 
     OUTPUT="$(
         cd "$sandbox/tree" &&
-        PATH="$sandbox/bin:$PATH" \
+        PATH="$sandbox/bin:$sandbox/qmk-bin:$PATH" \
         MAKE_ARGV_FILE="$argv_file" \
         MAKE_ARTIFACT="${MAKE_ARTIFACT:-}" \
+        QMK_BOOTLOADER="${QMK_BOOTLOADER:-}" \
         ./build-my-keyboard.sh "$@" 2>&1
     )"
     STATUS=$?
@@ -182,6 +197,51 @@ test_right_side_picks_the_split_right_target() {
     write_config "$sandbox" geigeigeist/totem/config.h "$EE_HANDS_CONFIG"
     run_in_sandbox "$sandbox" totem right
     assert_make_argv "geigeigeist/totem:vial:uf2-split-right"
+}
+
+test_a_caterina_keyboard_flashes_with_avrdude() {
+    start_test "a caterina keyboard gives the avrdude-split-left target"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=caterina run_in_sandbox "$sandbox" crkbd left
+    assert_make_argv "crkbd/rev1:vial:avrdude-split-left"
+}
+
+test_a_dfu_keyboard_flashes_with_dfu() {
+    start_test "an atmel-dfu keyboard gives the dfu-split-right target"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=atmel-dfu run_in_sandbox "$sandbox" crkbd right
+    assert_make_argv "crkbd/rev1:vial:dfu-split-right"
+}
+
+test_an_unknown_bootloader_is_refused() {
+    start_test "a bootloader with no split target is refused, and named"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=bootloader-from-mars run_in_sandbox "$sandbox" crkbd left
+    assert_refused "bootloader-from-mars"
+}
+
+test_a_silent_qmk_cli_stops_the_build() {
+    start_test "a QMK CLI that names no bootloader stops the build"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=none run_in_sandbox "$sandbox" crkbd left
+    assert_refused "bootloader"
+}
+
+test_a_converted_keyboard_that_needs_a_side_is_refused() {
+    start_test "a converter plus a side is refused, because the bootloader changes"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=caterina run_in_sandbox "$sandbox" sofle left
+    assert_refused "rp2040_ce"
 }
 
 test_a_split_handed_keyboard_needs_a_side() {
@@ -400,15 +460,18 @@ REAL_TREE_ROWS=(
 # fake `make` on PATH. Sets OUTPUT, STATUS, and MAKE_ARGV, as run_in_sandbox
 # does. The build compiles nothing, and it writes nothing below `keyboards/`.
 run_against_the_real_tree() {
-    local sandbox="$1" keyboard="$2"
+    local sandbox="$1"
+    shift
 
     local argv_file="$sandbox/make-argv.txt"
     rm -f "$argv_file"
 
+    # PATH holds `bin` only, never `qmk-bin`. Thus the fake `make` builds
+    # nothing, and the real QMK CLI answers for the real keyboard.
     OUTPUT="$(
         cd "$TEST_DIR" &&
         PATH="$sandbox/bin:$PATH" MAKE_ARGV_FILE="$argv_file" \
-        ./build-my-keyboard.sh "$keyboard" 2>&1
+        ./build-my-keyboard.sh "$@" 2>&1
     )"
     STATUS=$?
     MAKE_ARGV="$(cat "$argv_file" 2>/dev/null || true)"
@@ -453,6 +516,44 @@ test_the_real_tree_gives_the_expected_answer() {
     done
 }
 
+# Every keyboard of this repository that needs a side, and the make target that
+# the real tree gives for its left half. A keyboard that asks for a side must
+# also name a target that its own platform defines. The Totem is RP2040 and
+# takes a ChibiOS target. The wired Corne is a Pro Micro on caterina, and it
+# takes an AVR target. A single hardcoded target family would serve one and
+# break the other.
+REAL_TREE_SIDED_ROWS=(
+    "totem|geigeigeist/totem:vial:uf2-split-left"
+    "crkbd|crkbd/rev1:vial:avrdude-split-left"
+)
+
+test_the_real_tree_sided_rows_cover_every_split_handed_keyboard() {
+    start_test "the sided table covers every keyboard that the real tree sides"
+    local row keyboard sandbox needs=() covered
+    for row in "${REAL_TREE_ROWS[@]}"; do
+        [ "${row#*|}" = "$NEEDS_A_SIDE" ] && needs+=("${row%%|*}")
+    done
+    covered="$(printf '%s\n' "${REAL_TREE_SIDED_ROWS[@]%%|*}" | sort | tr '\n' ' ')"
+    keyboard="$(printf '%s\n' "${needs[@]:-}" | sort | tr '\n' ' ')"
+    if [ "$keyboard" != "$covered" ]; then
+        fail "the real tree sides [$keyboard], and the sided table covers [$covered]"
+    else
+        pass
+    fi
+}
+
+test_the_real_tree_gives_the_expected_sided_target() {
+    local row keyboard expected sandbox
+    for row in "${REAL_TREE_SIDED_ROWS[@]}"; do
+        keyboard="${row%%|*}"
+        expected="${row#*|}"
+        sandbox="$(new_sandbox)"
+        run_against_the_real_tree "$sandbox" "$keyboard" left
+        start_test "the real $keyboard gives the $expected target"
+        assert_make_argv "$expected"
+    done
+}
+
 # --- The runner -------------------------------------------------------------
 
 cleanup() {
@@ -490,8 +591,15 @@ test_a_define_that_starts_with_ee_hands_does_not_count
 test_a_define_that_ends_with_ee_hands_does_not_count
 test_an_unrelated_define_does_not_count
 test_a_missing_keyboard_directory_fails_closed
+test_a_caterina_keyboard_flashes_with_avrdude
+test_a_dfu_keyboard_flashes_with_dfu
+test_an_unknown_bootloader_is_refused
+test_a_silent_qmk_cli_stops_the_build
+test_a_converted_keyboard_that_needs_a_side_is_refused
 test_the_real_tree_rows_cover_every_mapped_keyboard
 test_the_real_tree_gives_the_expected_answer
+test_the_real_tree_sided_rows_cover_every_split_handed_keyboard
+test_the_real_tree_gives_the_expected_sided_target
 
 printf '\n%d passed, %d failed\n' "$PASS_COUNT" "$FAIL_COUNT"
 [ "$FAIL_COUNT" -eq 0 ]
