@@ -16,8 +16,15 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//* qmk flash -kb crkbd/rev1 -km vial -e CONVERT_TO=promicro_rp2040 -bl uf2-split-left
-//* qmk flash -kb crkbd/rev1 -km vial -e CONVERT_TO=promicro_rp2040 -bl uf2-split-right
+// This keymap runs on an RP2040 Corne, and `./build-my-keyboard.sh crkbd left`
+// builds it. A stock ATmega32U4 Pro Micro holds 28672 bytes, and this keymap
+// takes 48094 bytes, so that board cannot run it.
+//
+// `promicro_rp2040` named this converter before, and QMK deprecated that name.
+// It maps to `sparkfun_pm2040` now, which is a different board from this one.
+//
+//* qmk flash -kb crkbd/rev1 -km vial -e CONVERT_TO=rp2040_ce -bl uf2-split-left
+//* qmk flash -kb crkbd/rev1 -km vial -e CONVERT_TO=rp2040_ce -bl uf2-split-right
 
 #pragma once
 
@@ -28,6 +35,22 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #undef DYNAMIC_KEYMAP_LAYER_COUNT
 #define DYNAMIC_KEYMAP_LAYER_COUNT 6
 #define TAPPING_TERM 180
+
+// The ATmega32U4 holds 1024 bytes of EEPROM, and the Vial blocks fill it. Six
+// layers take 576 bytes, and QMK settings, tap dance, combos, and key overrides
+// take 280 more. The alternate repeat key adds a table of 48 bytes after those,
+// and that table leaves the dynamic macros with 79 bytes. QMK asks for 100
+// bytes there, and it stops the build with a static assertion below that floor.
+//
+// NO_ALT_REPEAT_KEY removes the table and keeps the plain repeat key. It also
+// returns every Vial block to the address that it held before the
+// update-qmk-2025 merge, so the settings in the EEPROM of the board stay valid.
+//
+// An RP2040 build emulates a larger EEPROM and holds the table with room to
+// spare, so the guard keeps the alternate repeat key on that build.
+#ifdef __AVR__
+#    define NO_ALT_REPEAT_KEY
+#endif
 
 //#define USE_MATRIX_I2C
 #ifdef KEYBOARD_crkbd_rev1_legacy
@@ -43,6 +66,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define EE_HANDS
 #define DOUBLE_TAP_SHIFT_TURNS_ON_CAPS_WORD
 
+// keyboards/crkbd/info.json sets "max_brightness": 120, and QMK writes that
+// value into the generated info_config.h. That header comes before this file,
+// so a plain #define here is a redefinition, and -Werror stops the build.
+#undef RGB_MATRIX_MAXIMUM_BRIGHTNESS
 #define RGB_MATRIX_MAXIMUM_BRIGHTNESS 175
 
 #ifdef RGB_MATRIX_ENABLE
