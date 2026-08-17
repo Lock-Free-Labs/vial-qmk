@@ -43,8 +43,68 @@ get_keyboard_path() {
 get_converter() {
     case "$1" in
         sofle) echo "rp2040_ce" ;;
+        crkbd) echo "rp2040_ce" ;;
         *)     echo "" ;;
     esac
+}
+
+# Answers the bootloader that a converter puts on a keyboard.
+#
+# A converter replaces the board of a keyboard, so it replaces the bootloader
+# too. `qmk info` reads the keyboard alone, and the keyboard names the board
+# that it shipped with. Thus the CLI answers for hardware that a converted
+# build never runs, and `split_flash_target` cannot ask it.
+#
+# QMK keeps the true answer in the converter. Each converter directory carries
+# the name <original>_to_<target>, and its converter.mk sets BOOTLOADER. This
+# function reads that line, so it repeats no table of its own.
+#
+# QMK names one directory for each board that a converter replaces, such as
+# promicro_to_rp2040_ce and elite_c_to_rp2040_ce. Every one of them names the
+# same bootloader today. The function refuses two answers, because a pick
+# between two bootloaders is a guess.
+#
+# A deprecated converter name carries no converter.mk. It carries a
+# pre_converter.mk that names the converter that took its place, so the
+# function follows that name once. QMK chains no deeper than one name today.
+converter_bootloader() {
+    local converter="$1"
+    local hop file answers replacement
+
+    for hop in 1 2; do
+        answers="$(
+            for file in "$SCRIPT_DIR"/platforms/*/converters/*_to_"$converter"/converter.mk; do
+                [ -f "$file" ] || continue
+                sed -n 's/^[[:space:]]*BOOTLOADER[[:space:]]*:\{0,1\}=[[:space:]]*//p' "$file"
+            done | sed 's/[[:space:]]*$//' | sed '/^$/d' | sort -u
+        )"
+
+        if [ -n "$answers" ]; then
+            if [ "$(printf '%s\n' "$answers" | wc -l)" -gt 1 ]; then
+                echo "Error: the converters for $converter name more than one bootloader:" >&2
+                printf '    %s\n' $answers >&2
+                echo "This script cannot pick between them. Flash this keyboard by hand." >&2
+                return 1
+            fi
+            printf '%s' "$answers"
+            return 0
+        fi
+
+        replacement="$(
+            for file in "$SCRIPT_DIR"/platforms/*/converters/*_to_"$converter"/pre_converter.mk; do
+                [ -f "$file" ] || continue
+                sed -n 's/^[[:space:]]*ACTIVE_CONVERTER[[:space:]]*:\{0,1\}=[[:space:]]*//p' "$file"
+            done | sed 's/[[:space:]]*$//' | sed '/^$/d' | sort -u
+        )"
+
+        [ -n "$replacement" ] || break
+        [ "$(printf '%s\n' "$replacement" | wc -l)" -eq 1 ] || break
+        converter="$replacement"
+    done
+
+    echo "Error: no converter of QMK names a bootloader for $converter." >&2
+    echo "Look for platforms/*/converters/*_to_$converter/converter.mk." >&2
+    return 1
 }
 
 get_keymap() {
@@ -128,9 +188,15 @@ uses_ee_hands() {
 # eeprom-lefthand.eep or eeprom-righthand.eep to the EEPROM of the board through
 # the programmer. One hardcoded family serves one platform and breaks the other.
 #
-# The QMK CLI answers for the bootloader, because QMK resolves
-# `development_board` into a processor and a bootloader. This script must not
-# repeat that table.
+# The bootloader reaches this function by one of two roads, and the converter
+# picks the road.
+#
+# A keyboard with no converter keeps its own board. The QMK CLI answers for it,
+# because QMK resolves `development_board` into a processor and a bootloader.
+# This script must not repeat that table.
+#
+# A converted keyboard runs on the board of the converter, and the CLI never
+# sees that board. `converter_bootloader` reads the converter instead.
 #
 # The function refuses every bootloader that it cannot map, and it names the
 # bootloader when it refuses. A guess here flashes the wrong thing.
@@ -139,21 +205,20 @@ split_flash_target() {
     local side="$2"
     local converter="$3"
 
-    if [ -n "$converter" ]; then
-        echo "Error: $keyboard_path needs a side, and it converts to $converter." >&2
-        echo "The QMK CLI reports the bootloader of the board, not of the converter." >&2
-        echo "Thus this script cannot name the flash target. Flash this keyboard by hand." >&2
-        return 1
-    fi
-
     local bootloader
-    bootloader="$(qmk info -kb "$keyboard_path" -f text 2>/dev/null |
-        sed -n 's/^bootloader: //p')"
+    if [ -n "$converter" ]; then
+        if ! bootloader="$(converter_bootloader "$converter")"; then
+            return 1
+        fi
+    else
+        bootloader="$(qmk info -kb "$keyboard_path" -f text 2>/dev/null |
+            sed -n 's/^bootloader: //p')"
 
-    if [ -z "$bootloader" ]; then
-        echo "Error: the QMK CLI named no bootloader for $keyboard_path." >&2
-        echo "Run 'qmk info -kb $keyboard_path -f text' and read the error." >&2
-        return 1
+        if [ -z "$bootloader" ]; then
+            echo "Error: the QMK CLI named no bootloader for $keyboard_path." >&2
+            echo "Run 'qmk info -kb $keyboard_path -f text' and read the error." >&2
+            return 1
+        fi
     fi
 
     # Each row holds the bootloaders that reach one flashing tool.
@@ -198,7 +263,7 @@ show_usage() {
         echo ""
         echo "Available keyboards:"
         echo "  totem      -> geigeigeist/totem"
-        echo "  crkbd      -> crkbd/rev1"
+        echo "  crkbd      -> crkbd/rev1 (CONVERT_TO=rp2040_ce)"
         echo "  sofle      -> sofle/rev1:bertotrackpad (CONVERT_TO=rp2040_ce)"
         echo "  lotus58    -> tweetydabird/lotus58"
         echo "  lily58     -> lily58/r2g"

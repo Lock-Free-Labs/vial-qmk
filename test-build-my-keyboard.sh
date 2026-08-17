@@ -299,38 +299,38 @@ test_a_caterina_keyboard_flashes_with_avrdude() {
     start_test "a caterina keyboard gives the avrdude-split-left target"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=caterina run_in_sandbox "$sandbox" crkbd left
-    assert_make_argv "crkbd/rev1:vial:avrdude-split-left"
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=caterina run_in_sandbox "$sandbox" lily58 left
+    assert_make_argv "lily58/r2g:vial:avrdude-split-left"
 }
 
 test_a_dfu_keyboard_flashes_with_dfu() {
     start_test "an atmel-dfu keyboard gives the dfu-split-right target"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=atmel-dfu run_in_sandbox "$sandbox" crkbd right
-    assert_make_argv "crkbd/rev1:vial:dfu-split-right"
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=atmel-dfu run_in_sandbox "$sandbox" lily58 right
+    assert_make_argv "lily58/r2g:vial:dfu-split-right"
 }
 
 test_a_uf2boot_keyboard_flashes_with_uf2() {
     start_test "a uf2boot keyboard gives the uf2-split-left target"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=uf2boot run_in_sandbox "$sandbox" crkbd left
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=uf2boot run_in_sandbox "$sandbox" lily58 left
     unset QMK_BOOTLOADER
-    assert_make_argv "crkbd/rev1:vial:uf2-split-left"
+    assert_make_argv "lily58/r2g:vial:uf2-split-left"
 }
 
 test_an_stm32_keyboard_flashes_with_dfu_util() {
     start_test "an stm32-dfu keyboard gives the dfu-util-split-left target"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=stm32-dfu run_in_sandbox "$sandbox" crkbd left
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=stm32-dfu run_in_sandbox "$sandbox" lily58 left
     unset QMK_BOOTLOADER
-    assert_make_argv "crkbd/rev1:vial:dfu-util-split-left"
+    assert_make_argv "lily58/r2g:vial:dfu-util-split-left"
 }
 
 # `dfu-util-split-left` runs the `dfu-util` target of
@@ -343,8 +343,8 @@ test_a_wb32_keyboard_is_refused() {
     start_test "a wb32-dfu keyboard is refused, and named"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=wb32-dfu run_in_sandbox "$sandbox" crkbd left
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=wb32-dfu run_in_sandbox "$sandbox" lily58 left
     unset QMK_BOOTLOADER
     assert_refused "wb32-dfu"
 }
@@ -353,8 +353,8 @@ test_an_unknown_bootloader_is_refused() {
     start_test "a bootloader with no split target is refused, and named"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=bootloader-from-mars run_in_sandbox "$sandbox" crkbd left
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=bootloader-from-mars run_in_sandbox "$sandbox" lily58 left
     assert_refused "bootloader-from-mars"
 }
 
@@ -362,8 +362,8 @@ test_a_silent_qmk_cli_stops_the_build() {
     start_test "a QMK CLI that names no bootloader stops the build"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=none run_in_sandbox "$sandbox" crkbd left
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=none run_in_sandbox "$sandbox" lily58 left
     assert_refused "bootloader"
 }
 
@@ -557,12 +557,12 @@ test_a_sided_dfu_util_build_keeps_the_bin_under_a_sided_name() {
     start_test "a sided dfu-util build renames the .bin to hold the side"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    MAKE_ARTIFACT="crkbd_rev1_vial.bin" QMK_BOOTLOADER=stm32-dfu \
-        run_in_sandbox "$sandbox" crkbd left
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    MAKE_ARTIFACT="lily58_r2g_vial.bin" QMK_BOOTLOADER=stm32-dfu \
+        run_in_sandbox "$sandbox" lily58 left
     unset MAKE_ARTIFACT
     unset QMK_BOOTLOADER
-    assert_file_exists "$sandbox/tree/crkbd_rev1_vial_left.bin"
+    assert_file_exists "$sandbox/tree/lily58_r2g_vial_left.bin"
 }
 
 # The sentence that a build prints when the side changes no firmware byte.
@@ -580,17 +580,17 @@ test_a_sided_avr_build_keeps_one_file_for_both_halves() {
     local bootloader sandbox
     for bootloader in "${AVR_SIDED_BOOTLOADERS[@]}"; do
         sandbox="$(new_sandbox)"
-        write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-        MAKE_ARTIFACT="crkbd_rev1_vial.hex" QMK_BOOTLOADER="$bootloader" \
-            run_in_sandbox "$sandbox" crkbd left
+        write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+        MAKE_ARTIFACT="lily58_r2g_vial.hex" QMK_BOOTLOADER="$bootloader" \
+            run_in_sandbox "$sandbox" lily58 left
         unset MAKE_ARTIFACT
         unset QMK_BOOTLOADER
 
         start_test "a $bootloader build keeps the .hex under its plain name"
-        assert_file_exists "$sandbox/tree/crkbd_rev1_vial.hex"
+        assert_file_exists "$sandbox/tree/lily58_r2g_vial.hex"
 
         start_test "a $bootloader build writes no sided .hex"
-        assert_file_absent "$sandbox/tree/crkbd_rev1_vial_left.hex"
+        assert_file_absent "$sandbox/tree/lily58_r2g_vial_left.hex"
 
         start_test "a $bootloader build says that both halves take one file"
         assert_output_holds "$ONE_FILE_TEXT"
@@ -662,7 +662,7 @@ test_the_deepest_keymap_hides_the_keymaps_above_it() {
     write_keymap "$sandbox" crkbd/keymaps/vial
     write_config "$sandbox" crkbd/keymaps/vial/config.h "$EE_HANDS_CONFIG"
     run_in_sandbox "$sandbox" crkbd
-    assert_make_argv "crkbd/rev1:vial"
+    assert_make_argv "crkbd/rev1:vial CONVERT_TO=rp2040_ce"
 }
 
 test_ee_hands_in_a_parent_directory_counts() {
