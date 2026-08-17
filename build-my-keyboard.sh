@@ -107,6 +107,56 @@ uses_ee_hands() {
     return 1
 }
 
+# Answers the make target that flashes one half and writes its handedness.
+#
+# The target differs per bootloader. A ChibiOS board takes `uf2-split-<side>`,
+# which adds -DINIT_EE_HANDS_<SIDE> at build time. An AVR board takes
+# `avrdude-split-<side>` or `dfu-split-<side>`, which writes eeprom-lefthand.eep
+# or eeprom-righthand.eep beside the firmware. One hardcoded family serves one
+# platform and breaks the other.
+#
+# The QMK CLI answers for the bootloader, because QMK resolves
+# `development_board` into a processor and a bootloader. This script must not
+# repeat that table.
+#
+# The function refuses every bootloader that it cannot map, and it names the
+# bootloader when it refuses. A guess here flashes the wrong thing.
+split_flash_target() {
+    local keyboard_path="$1"
+    local side="$2"
+    local converter="$3"
+
+    if [ -n "$converter" ]; then
+        echo "Error: $keyboard_path needs a side, and it converts to $converter." >&2
+        echo "The QMK CLI reports the bootloader of the board, not of the converter." >&2
+        echo "Thus this script cannot name the flash target. Flash this keyboard by hand." >&2
+        return 1
+    fi
+
+    local bootloader
+    bootloader="$(qmk info -kb "$keyboard_path" -f text 2>/dev/null |
+        sed -n 's/^bootloader: //p')"
+
+    if [ -z "$bootloader" ]; then
+        echo "Error: the QMK CLI named no bootloader for $keyboard_path." >&2
+        echo "Run 'qmk info -kb $keyboard_path -f text' and read the error." >&2
+        return 1
+    fi
+
+    case "$bootloader" in
+        rp2040|tinyuf2)             echo "uf2-split-$side" ;;
+        caterina)                   echo "avrdude-split-$side" ;;
+        atmel-dfu|lufa-dfu|qmk-dfu) echo "dfu-split-$side" ;;
+        stm32-dfu|apm32-dfu|wb32-dfu|gd32v-dfu)
+                                    echo "dfu-util-split-$side" ;;
+        *)
+            echo "Error: $keyboard_path uses the $bootloader bootloader." >&2
+            echo "This script knows no split-handed flash target for $bootloader." >&2
+            return 1
+            ;;
+    esac
+}
+
 show_usage() {
     echo "Usage: $0 <keyboard-name> [left|right]"
     echo ""
@@ -179,9 +229,19 @@ if [ -n "$CONVERTER" ]; then
 fi
 
 if [ -n "$SIDE" ]; then
-    TARGET="${TARGET}:uf2-split-${SIDE}"
+    if ! SPLIT_TARGET="$(split_flash_target "$KEYBOARD_PATH" "$SIDE" "$CONVERTER")"; then
+        exit 1
+    fi
+    TARGET="${TARGET}:${SPLIT_TARGET}"
     echo "Building $KEYBOARD_NAME ($KEYBOARD_PATH:$KEYMAP) for the $SIDE half..."
-    echo "Put the $SIDE half into the bootloader. The build waits for the drive."
+    case "$SPLIT_TARGET" in
+        uf2-*)
+            echo "Put the $SIDE half into the bootloader. The build waits for the drive."
+            ;;
+        *)
+            echo "Plug in the $SIDE half. Reset it when the build asks for it."
+            ;;
+    esac
 else
     echo "Building $KEYBOARD_NAME ($KEYBOARD_PATH:$KEYMAP)..."
 fi
@@ -194,7 +254,13 @@ fi
 
 # Both sides write the same file name, so the second build would overwrite the
 # first. Rename each one, and keep both.
-if [ -n "$SIDE" ] && [ -f "$FIRMWARE.uf2" ]; then
-    mv "$FIRMWARE.uf2" "${FIRMWARE}_${SIDE}.uf2"
-    echo "Kept the firmware as ${FIRMWARE}_${SIDE}.uf2"
+if [ -n "$SIDE" ]; then
+    # The extension follows the platform. RP2040 writes a .uf2, and AVR writes
+    # a .hex, so rename whichever one the build left behind.
+    for EXTENSION in uf2 hex bin; do
+        if [ -f "$FIRMWARE.$EXTENSION" ]; then
+            mv "$FIRMWARE.$EXTENSION" "${FIRMWARE}_${SIDE}.$EXTENSION"
+            echo "Kept the firmware as ${FIRMWARE}_${SIDE}.$EXTENSION"
+        fi
+    done
 fi
