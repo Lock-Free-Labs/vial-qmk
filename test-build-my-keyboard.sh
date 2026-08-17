@@ -271,6 +271,26 @@ test_ee_hands_in_a_post_config_counts() {
     assert_refused "EE_HANDS"
 }
 
+test_a_define_that_starts_with_ee_hands_does_not_count() {
+    start_test "a define named EE_HANDS_LEFT is not EE_HANDS"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h '#pragma once
+#define EE_HANDS_LEFT'
+    run_in_sandbox "$sandbox" totem
+    assert_make_argv "geigeigeist/totem:vial"
+}
+
+test_a_define_that_ends_with_ee_hands_does_not_count() {
+    start_test "a define named INIT_EE_HANDS_LEFT is not EE_HANDS"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h '#pragma once
+#define INIT_EE_HANDS_LEFT'
+    run_in_sandbox "$sandbox" totem
+    assert_make_argv "geigeigeist/totem:vial"
+}
+
 test_an_unrelated_define_does_not_count() {
     start_test "a config.h without EE_HANDS leaves a keyboard on one file"
     local sandbox
@@ -354,6 +374,8 @@ test_a_commented_define_is_not_a_definition
 test_ee_hands_in_the_keymap_config_counts
 test_ee_hands_in_a_parent_directory_counts
 test_ee_hands_in_a_post_config_counts
+test_a_define_that_starts_with_ee_hands_does_not_count
+test_a_define_that_ends_with_ee_hands_does_not_count
 test_an_unrelated_define_does_not_count
 test_a_missing_keyboard_directory_fails_closed
 test_the_real_totem_is_split_handed
