@@ -45,8 +45,17 @@ get_keymap() {
 # Answers whether the keyboard defines EE_HANDS.
 #
 # QMK reads config.h from every directory between `keyboards/` and the keyboard
-# itself, then from the keymap directory. This function reads the same set, and
-# it reads post_config.h beside each config.h.
+# itself, and it reads post_config.h beside each config.h. QMK then reads one
+# keymap config.h, and one only. It finds that keymap directory by a search from
+# the keyboard directory up to `keyboards/`, and it takes the first directory
+# that holds `keymaps/<keymap>/keymap.c` or `keymaps/<keymap>/keymap.json`. QMK
+# merges no keymap config.h from a second level. This function reads the same
+# set.
+#
+# The search matters, because a keyboard usually keeps the keymap above the
+# directory that the build names. `crkbd/rev1:vial` takes the keymap from
+# `keyboards/crkbd/keymaps/vial`, because `keyboards/crkbd/rev1` holds no
+# keymaps directory.
 #
 # The function stops the whole script when the keyboard directory is absent. A
 # silent "no" there would build a firmware with no handedness, and a firmware
