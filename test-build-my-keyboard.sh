@@ -422,8 +422,7 @@ test_a_converter_that_qmk_does_not_define_is_refused() {
     local sandbox
     sandbox="$(new_sandbox)"
     write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=caterina run_in_sandbox "$sandbox" sofle left
-    unset QMK_BOOTLOADER
+    run_in_sandbox "$sandbox" sofle left
     assert_refused "rp2040_ce"
 }
 
