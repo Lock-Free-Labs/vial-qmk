@@ -3,10 +3,15 @@
 # Usage: ./build-my-keyboard.sh <keyboard-name> [left|right]
 # Example: ./build-my-keyboard.sh totem left
 #
-# A keyboard that defines EE_HANDS keeps its handedness in the emulated EEPROM.
-# Each half of such a keyboard needs its own build, so the script asks for a
+# A keyboard that defines EE_HANDS keeps its handedness in the EEPROM. Each half
+# of such a keyboard needs its own run of this script, so the script asks for a
 # side and refuses to guess. A keyboard without EE_HANDS takes one file, so the
 # script refuses a side for it.
+#
+# The side reaches the EEPROM by one of two roads, and the bootloader of the
+# board sets the road. A ChibiOS board compiles the side into the firmware, so
+# the two halves hold different bytes. An AVR board sends the side through the
+# programmer, so the two halves take one firmware file.
 #
 # `./test-build-my-keyboard.sh` tests this script.
 
@@ -109,11 +114,12 @@ uses_ee_hands() {
 
 # Answers the make target that flashes one half and writes its handedness.
 #
-# The target differs per bootloader. A ChibiOS board takes `uf2-split-<side>`,
-# which adds -DINIT_EE_HANDS_<SIDE> at build time. An AVR board takes
-# `avrdude-split-<side>` or `dfu-split-<side>`, which writes eeprom-lefthand.eep
-# or eeprom-righthand.eep beside the firmware. One hardcoded family serves one
-# platform and breaks the other.
+# The target differs per bootloader. A ChibiOS board takes `uf2-split-<side>`
+# or `dfu-util-split-<side>`, and platforms/chibios/flash.mk:50-56 adds
+# -DINIT_EE_HANDS_<SIDE> for both. An AVR board takes `avrdude-split-<side>` or
+# `dfu-split-<side>`, and platforms/avr/flash.mk:70-74 and 126-130 send
+# eeprom-lefthand.eep or eeprom-righthand.eep to the EEPROM of the board through
+# the programmer. One hardcoded family serves one platform and breaks the other.
 #
 # The QMK CLI answers for the bootloader, because QMK resolves
 # `development_board` into a processor and a bootloader. This script must not
@@ -143,11 +149,26 @@ split_flash_target() {
         return 1
     fi
 
+    # Each row holds the bootloaders that reach one flashing tool.
+    #
+    # platforms/chibios/flash.mk:62 makes `uf2-split-<side>` run the `flash`
+    # rule, and that rule sends tinyuf2, uf2boot, and rp2040 to
+    # EXEC_UF2_UTIL_DEPLOY at lines 102-107.
+    #
+    # platforms/chibios/flash.mk:58 makes `dfu-util-split-<side>` run the
+    # `dfu-util` target, and that target runs plain dfu-util at lines 41-43.
+    # The `flash` rule sends the STM32, AT32, and GD32V families to the same
+    # tool at lines 112-119, so the three bootloaders below agree with it.
+    #
+    # wb32-dfu takes no row. The `flash` rule sends the WB32 family to
+    # EXEC_WB32_DFU_UPDATER at lines 114-115, and that macro runs
+    # wb32-dfu-updater_cli. `dfu-util-split-<side>` reaches the `dfu-util`
+    # target instead, so it would flash a WB32 board with the wrong tool.
     case "$bootloader" in
-        rp2040|tinyuf2)             echo "uf2-split-$side" ;;
+        rp2040|tinyuf2|uf2boot)     echo "uf2-split-$side" ;;
         caterina)                   echo "avrdude-split-$side" ;;
         atmel-dfu|lufa-dfu|qmk-dfu) echo "dfu-split-$side" ;;
-        stm32-dfu|apm32-dfu|wb32-dfu|gd32v-dfu)
+        stm32-dfu|apm32-dfu|gd32v-dfu)
                                     echo "dfu-util-split-$side" ;;
         *)
             echo "Error: $keyboard_path uses the $bootloader bootloader." >&2
@@ -170,8 +191,9 @@ show_usage() {
     echo "A keyboard that defines EE_HANDS needs a side. Build it twice, once"
     echo "for each half. Every other keyboard takes one file and no side."
     echo ""
-    echo "A build with a side also flashes. It waits for the bootloader drive,"
-    echo "then it copies the firmware to that drive."
+    echo "A build with a side also flashes that half. The bootloader of the"
+    echo "board sets the tool, and the tool sets what the build waits for. A UF2"
+    echo "board gives a drive. An AVR board gives a serial port or a DFU device."
     echo ""
     echo "Example: $0 totem left"
 }
@@ -252,15 +274,54 @@ else
     make "$TARGET"
 fi
 
-# Both sides write the same file name, so the second build would overwrite the
-# first. Rename each one, and keep both.
+# The side changes the firmware on the ChibiOS targets, and it changes no
+# firmware byte on the AVR targets.
+#
+# platforms/chibios/flash.mk:50-56 adds -DINIT_EE_HANDS_LEFT or
+# -DINIT_EE_HANDS_RIGHT for `uf2-split-<side>` and for `dfu-util-split-<side>`.
+# Thus the two halves hold different bytes. Both sides write the same file name,
+# so the second build overwrites the first. Rename each one, and keep both.
+#
+# platforms/avr/flash.mk:70-74 and 126-130 send eeprom-lefthand.eep or
+# eeprom-righthand.eep to the EEPROM of the board through the programmer, and
+# they add no compiler define. Thus the .hex holds the same bytes for both
+# halves. A sided name there would claim a difference that the file does not
+# hold, so the AVR targets keep the plain name.
+
+# The extension follows the target. A UF2 build writes a .uf2, a dfu-util build
+# writes a .bin, and a build also leaves a .hex beside them.
+SIDED_EXTENSIONS=(uf2 hex bin)
+
 if [ -n "$SIDE" ]; then
-    # The extension follows the platform. RP2040 writes a .uf2, and AVR writes
-    # a .hex, so rename whichever one the build left behind.
-    for EXTENSION in uf2 hex bin; do
-        if [ -f "$FIRMWARE.$EXTENSION" ]; then
-            mv "$FIRMWARE.$EXTENSION" "${FIRMWARE}_${SIDE}.$EXTENSION"
-            echo "Kept the firmware as ${FIRMWARE}_${SIDE}.$EXTENSION"
-        fi
-    done
+    case "$SPLIT_TARGET" in
+        uf2-split-*|dfu-util-split-*)
+            RENAMED=""
+            for EXTENSION in "${SIDED_EXTENSIONS[@]}"; do
+                if [ -f "$FIRMWARE.$EXTENSION" ]; then
+                    mv "$FIRMWARE.$EXTENSION" "${FIRMWARE}_${SIDE}.$EXTENSION"
+                    echo "Kept the firmware as ${FIRMWARE}_${SIDE}.$EXTENSION"
+                    RENAMED="yes"
+                fi
+            done
+            # The rename holds the only copy of this half. With no file to
+            # rename, the next build overwrites the half that this build made.
+            if [ -z "$RENAMED" ]; then
+                echo "Error: the $SIDE build left no firmware file to keep." >&2
+                echo "The script looked for these files:" >&2
+                for EXTENSION in "${SIDED_EXTENSIONS[@]}"; do
+                    echo "    $FIRMWARE.$EXTENSION" >&2
+                done
+                exit 1
+            fi
+            ;;
+        avrdude-split-*|dfu-split-*)
+            echo "Both halves take one firmware file, and the build kept it."
+            echo "The programmer wrote the $SIDE handedness into the EEPROM."
+            ;;
+        *)
+            echo "Error: the script does not know what $SPLIT_TARGET leaves." >&2
+            echo "Add the target to the rename below make, and run again." >&2
+            exit 1
+            ;;
+    esac
 fi
