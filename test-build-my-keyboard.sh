@@ -371,6 +371,10 @@ test_a_silent_qmk_cli_stops_the_build() {
 SANDBOX_CONVERTER_DIR='promicro_to_rp2040_ce'
 SANDBOX_CONVERTER_BOOTLOADER='BOOTLOADER := rp2040'
 
+# The converter that a deprecated name of the sandbox hands the build to. QMK
+# gives the same name to the real promicro_rp2040 converter of this tree.
+SANDBOX_REPLACEMENT_CONVERTER='sparkfun_pm2040'
+
 # A converter replaces the board, so it replaces the bootloader of the build.
 # The QMK CLI reads the keyboard alone, and it reports the board that the
 # keyboard names. Thus the CLI answers for hardware that a converted build
@@ -432,13 +436,35 @@ test_a_deprecated_converter_follows_its_replacement() {
     sandbox="$(new_sandbox)"
     write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
     write_pre_converter "$sandbox" chibios "$SANDBOX_CONVERTER_DIR" \
-        'ACTIVE_CONVERTER:=sparkfun_pm2040'
-    write_converter "$sandbox" chibios promicro_to_sparkfun_pm2040 \
+        "ACTIVE_CONVERTER:=$SANDBOX_REPLACEMENT_CONVERTER"
+    write_converter "$sandbox" chibios "promicro_to_$SANDBOX_REPLACEMENT_CONVERTER" \
         "$SANDBOX_CONVERTER_BOOTLOADER"
     MAKE_ARTIFACT="sofle_rev1_bertotrackpad_rp2040_ce.uf2" \
         run_in_sandbox "$sandbox" sofle left
     unset MAKE_ARTIFACT
     assert_make_argv "sofle/rev1:bertotrackpad:uf2-split-left CONVERT_TO=rp2040_ce"
+}
+
+# A hop leaves the function on the replacement name, and the caller knows the
+# name that it gave alone. Thus a refusal after a hop must name the converter of
+# the caller. It must name the replacement too, because the missing
+# converter.mk belongs to the replacement.
+#
+# The replacement here carries no converter.mk, so the hop ends with no
+# bootloader.
+test_a_refusal_after_a_hop_names_the_converter_that_was_asked_for() {
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    write_pre_converter "$sandbox" chibios "$SANDBOX_CONVERTER_DIR" \
+        "ACTIVE_CONVERTER:=$SANDBOX_REPLACEMENT_CONVERTER"
+    run_in_sandbox "$sandbox" sofle left
+
+    start_test "a refusal after a hop names the converter that was asked for"
+    assert_refused "rp2040_ce"
+
+    start_test "a refusal after a hop names the replacement converter too"
+    assert_refused "$SANDBOX_REPLACEMENT_CONVERTER"
 }
 
 # QMK names one converter directory for each board that the converter replaces,
@@ -989,6 +1015,7 @@ test_a_converted_keyboard_that_needs_a_side_takes_the_converter_bootloader
 test_a_converted_sided_build_keeps_the_file_under_a_sided_name
 test_a_converter_that_qmk_does_not_define_is_refused
 test_a_deprecated_converter_follows_its_replacement
+test_a_refusal_after_a_hop_names_the_converter_that_was_asked_for
 test_converters_that_disagree_on_the_bootloader_are_refused
 test_a_converter_bootloader_with_no_split_target_is_refused
 test_an_unknown_keyboard_writes_its_error_to_stderr
