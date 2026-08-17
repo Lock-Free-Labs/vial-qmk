@@ -322,6 +322,17 @@ test_a_sided_build_keeps_the_file_under_a_sided_name() {
     assert_file_exists "$sandbox/tree/geigeigeist_totem_vial_left.uf2"
 }
 
+test_a_sided_avr_build_keeps_the_hex_under_a_sided_name() {
+    start_test "a sided AVR build renames the .hex to hold the side"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    MAKE_ARTIFACT="crkbd_rev1_vial.hex" QMK_BOOTLOADER=caterina \
+        run_in_sandbox "$sandbox" crkbd left
+    unset MAKE_ARTIFACT
+    assert_file_exists "$sandbox/tree/crkbd_rev1_vial_left.hex"
+}
+
 test_a_commented_define_is_not_a_definition() {
     start_test "a commented-out EE_HANDS does not make a keyboard split-handed"
     local sandbox
@@ -580,6 +591,7 @@ test_a_plain_keyboard_still_builds
 test_an_unknown_keyboard_is_refused
 test_no_argument_shows_the_usage
 test_a_sided_build_keeps_the_file_under_a_sided_name
+test_a_sided_avr_build_keeps_the_hex_under_a_sided_name
 test_a_commented_define_is_not_a_definition
 test_ee_hands_in_the_keymap_config_counts
 test_ee_hands_in_a_keymap_above_the_keyboard_counts
