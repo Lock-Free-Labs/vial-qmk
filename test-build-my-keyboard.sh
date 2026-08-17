@@ -105,25 +105,44 @@ remove_from_tree() {
     rm -rf "${sandbox:?}/tree/keyboards/$relative_path"
 }
 
-# Runs the script in the sandbox. Sets OUTPUT, STATUS, and MAKE_ARGV.
-# MAKE_ARGV stays empty when the script never reaches make.
-run_in_sandbox() {
-    local sandbox="$1"
-    shift
+# Runs the script under test, and records what each stream held. Sets
+# STDOUT_TEXT, STDERR_TEXT, OUTPUT, STATUS, and MAKE_ARGV. OUTPUT holds both
+# streams together, and STDOUT_TEXT and STDERR_TEXT hold them apart, because a
+# test asserts which stream carries an error. MAKE_ARGV stays empty when the
+# script never reaches make.
+#
+# Give the sandbox, the directory to run the script in, and the PATH for the
+# run. Every caller takes the fake `make` from the sandbox, so the run compiles
+# nothing.
+capture_run() {
+    local sandbox="$1" work_dir="$2" run_path="$3"
+    shift 3
 
     local argv_file="$sandbox/make-argv.txt"
-    rm -f "$argv_file"
+    local stderr_file="$sandbox/stderr.txt"
+    rm -f "$argv_file" "$stderr_file"
 
-    OUTPUT="$(
-        cd "$sandbox/tree" &&
-        PATH="$sandbox/bin:$sandbox/qmk-bin:$PATH" \
+    STDOUT_TEXT="$(
+        cd "$work_dir" &&
+        PATH="$run_path" \
         MAKE_ARGV_FILE="$argv_file" \
         MAKE_ARTIFACT="${MAKE_ARTIFACT:-}" \
         QMK_BOOTLOADER="${QMK_BOOTLOADER:-}" \
-        ./build-my-keyboard.sh "$@" 2>&1
+        ./build-my-keyboard.sh "$@" 2>"$stderr_file"
     )"
     STATUS=$?
+    STDERR_TEXT="$(cat "$stderr_file" 2>/dev/null || true)"
+    OUTPUT="$STDOUT_TEXT
+$STDERR_TEXT"
     MAKE_ARGV="$(cat "$argv_file" 2>/dev/null || true)"
+}
+
+# Runs the script against the fake keyboard tree of the sandbox, and against the
+# fake QMK CLI.
+run_in_sandbox() {
+    local sandbox="$1"
+    shift
+    capture_run "$sandbox" "$sandbox/tree" "$sandbox/bin:$sandbox/qmk-bin:$PATH" "$@"
 }
 
 # --- The assertions ---------------------------------------------------------
@@ -159,6 +178,20 @@ assert_refused() {
         fail "wanted no make call, got [$MAKE_ARGV]"
     elif [[ "$OUTPUT" != *"$expected_text"* ]]; then
         fail "wanted the message to hold [$expected_text], got [$OUTPUT]"
+    else
+        pass
+    fi
+}
+
+# Asserts that stderr holds the text, and that stdout holds no part of it. An
+# error on stdout mixes the refusal into the build progress, and a caller that
+# keeps stdout for the progress then reads the refusal as progress.
+assert_stderr_holds() {
+    local expected_text="$1"
+    if [[ "$STDERR_TEXT" != *"$expected_text"* ]]; then
+        fail "wanted stderr to hold [$expected_text], got [$STDERR_TEXT]"
+    elif [[ "$STDOUT_TEXT" == *"$expected_text"* ]]; then
+        fail "wanted stdout to hold no [$expected_text], got [$STDOUT_TEXT]"
     else
         pass
     fi
@@ -565,6 +598,57 @@ test_a_missing_keyboard_directory_fails_closed() {
     assert_refused "keyboards/geigeigeist/totem"
 }
 
+# --- The streams ------------------------------------------------------------
+#
+# Every error goes to stderr, and the build progress goes to stdout. Thus a
+# caller keeps the progress on stdout, and it still reads the refusal.
+
+test_an_unknown_keyboard_writes_its_error_to_stderr() {
+    start_test "an unknown keyboard writes its error to stderr"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    run_in_sandbox "$sandbox" glove80
+    assert_stderr_holds "Error: Unknown keyboard"
+}
+
+test_an_unknown_side_writes_its_error_to_stderr() {
+    start_test "an unknown side writes its error to stderr"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" totem sideways
+    assert_stderr_holds "Error: Unknown side"
+}
+
+test_a_missing_side_writes_its_error_to_stderr() {
+    start_test "a keyboard that needs a side writes its error to stderr"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" totem
+    assert_stderr_holds "Error: totem defines EE_HANDS"
+}
+
+test_a_side_on_a_single_file_keyboard_writes_its_error_to_stderr() {
+    start_test "a side on a single-file keyboard writes its error to stderr"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    run_in_sandbox "$sandbox" sofle left
+    assert_stderr_holds "Error: sofle takes one file"
+}
+
+# `show_usage` runs on the no-argument path, and on two error paths. Every one
+# of the three then stops the script with a non-zero exit, and no successful
+# build prints the usage. Thus the usage is part of a refusal, and it goes to
+# stderr with the errors.
+test_the_usage_goes_to_stderr() {
+    start_test "the usage goes to stderr"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    run_in_sandbox "$sandbox"
+    assert_stderr_holds "Usage:"
+}
+
 # --- The tests against the real tree ----------------------------------------
 #
 # The sandbox tests prove the logic. These tests prove that the logic reads the
@@ -593,24 +677,15 @@ REAL_TREE_ROWS=(
 )
 
 # Runs the script against the real keyboard tree of this repository, with the
-# fake `make` on PATH. Sets OUTPUT, STATUS, and MAKE_ARGV, as run_in_sandbox
-# does. The build compiles nothing, and it writes nothing below `keyboards/`.
+# fake `make` on PATH. Sets the same variables that run_in_sandbox sets. The
+# build compiles nothing, and it writes nothing below `keyboards/`.
+#
+# The PATH holds `bin` only, never `qmk-bin`. Thus the fake `make` builds
+# nothing, and the real QMK CLI answers for the real keyboard.
 run_against_the_real_tree() {
     local sandbox="$1"
     shift
-
-    local argv_file="$sandbox/make-argv.txt"
-    rm -f "$argv_file"
-
-    # PATH holds `bin` only, never `qmk-bin`. Thus the fake `make` builds
-    # nothing, and the real QMK CLI answers for the real keyboard.
-    OUTPUT="$(
-        cd "$TEST_DIR" &&
-        PATH="$sandbox/bin:$PATH" MAKE_ARGV_FILE="$argv_file" \
-        ./build-my-keyboard.sh "$@" 2>&1
-    )"
-    STATUS=$?
-    MAKE_ARGV="$(cat "$argv_file" 2>/dev/null || true)"
+    capture_run "$sandbox" "$TEST_DIR" "$sandbox/bin:$PATH" "$@"
 }
 
 # Answers with every keyboard name that get_keyboard_path maps. The names come
@@ -738,6 +813,11 @@ test_a_wb32_keyboard_is_refused
 test_an_unknown_bootloader_is_refused
 test_a_silent_qmk_cli_stops_the_build
 test_a_converted_keyboard_that_needs_a_side_is_refused
+test_an_unknown_keyboard_writes_its_error_to_stderr
+test_an_unknown_side_writes_its_error_to_stderr
+test_a_missing_side_writes_its_error_to_stderr
+test_a_side_on_a_single_file_keyboard_writes_its_error_to_stderr
+test_the_usage_goes_to_stderr
 test_the_real_tree_rows_cover_every_mapped_keyboard
 test_the_real_tree_gives_the_expected_answer
 test_the_real_tree_sided_rows_cover_every_split_handed_keyboard
