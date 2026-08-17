@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 # Build script for my keyboards
-# Usage: ./build-my-keyboard.sh <keyboard-name>
-# Example: ./build-my-keyboard.sh totem
+# Usage: ./build-my-keyboard.sh <keyboard-name> [left|right]
+# Example: ./build-my-keyboard.sh totem left
+#
+# A keyboard that defines EE_HANDS keeps its handedness in the emulated EEPROM.
+# Each half of such a keyboard needs its own build, so the script asks for a
+# side and refuses to guess. A keyboard without EE_HANDS takes one file, so the
+# script refuses a side for it.
+#
+# `./test-build-my-keyboard.sh` tests this script.
 
 set -e
 
@@ -35,8 +42,51 @@ get_keymap() {
     esac
 }
 
+# Answers whether the keyboard defines EE_HANDS.
+#
+# QMK reads config.h from every directory between `keyboards/` and the keyboard
+# itself, then from the keymap directory. This function reads the same set, and
+# it reads post_config.h beside each config.h.
+#
+# The function stops the whole script when the keyboard directory is absent. A
+# silent "no" there would build a firmware with no handedness, and a firmware
+# with no handedness mirrors one half of the keyboard.
+uses_ee_hands() {
+    local keyboard_path="$1"
+    local keymap="$2"
+    local keyboard_dir="$SCRIPT_DIR/keyboards/$keyboard_path"
+
+    if [ ! -d "$keyboard_dir" ]; then
+        echo "Error: keyboards/$keyboard_path does not exist." >&2
+        echo "The script cannot tell whether this keyboard needs a side." >&2
+        exit 1
+    fi
+
+    local parts
+    local walked="$SCRIPT_DIR/keyboards"
+    local config_files=()
+    local part
+
+    IFS='/' read -r -a parts <<< "$keyboard_path"
+    for part in "${parts[@]}"; do
+        walked="$walked/$part"
+        config_files+=("$walked/config.h" "$walked/post_config.h")
+    done
+    config_files+=("$keyboard_dir/keymaps/$keymap/config.h")
+
+    local file
+    for file in "${config_files[@]}"; do
+        [ -f "$file" ] || continue
+        if grep -Eq '^[[:space:]]*#[[:space:]]*define[[:space:]]+EE_HANDS([[:space:]]|$)' "$file"; then
+            return 0
+        fi
+    done
+
+    return 1
+}
+
 show_usage() {
-    echo "Usage: $0 <keyboard-name>"
+    echo "Usage: $0 <keyboard-name> [left|right]"
     echo ""
     echo "Available keyboards:"
     echo "  totem      -> geigeigeist/totem"
@@ -45,19 +95,33 @@ show_usage() {
     echo "  lotus58    -> tweetydabird/lotus58"
     echo "  lily58     -> lily58/r2g"
     echo ""
-    echo "Example: $0 totem"
+    echo "A keyboard that defines EE_HANDS needs a side. Build it twice, once"
+    echo "for each half. Every other keyboard takes one file and no side."
+    echo ""
+    echo "A build with a side also flashes. It waits for the bootloader drive,"
+    echo "then it copies the firmware to that drive."
+    echo ""
+    echo "Example: $0 totem left"
 }
 
-if [ -z "$1" ]; then
+if [ -z "${1:-}" ]; then
     show_usage
     exit 1
 fi
 
 KEYBOARD_NAME="$1"
+SIDE="${2:-}"
 KEYBOARD_PATH=$(get_keyboard_path "$KEYBOARD_NAME")
 
 if [ -z "$KEYBOARD_PATH" ]; then
     echo "Error: Unknown keyboard '$KEYBOARD_NAME'"
+    echo ""
+    show_usage
+    exit 1
+fi
+
+if [ -n "$SIDE" ] && [ "$SIDE" != "left" ] && [ "$SIDE" != "right" ]; then
+    echo "Error: Unknown side '$SIDE'. The side is left or right."
     echo ""
     show_usage
     exit 1
@@ -68,10 +132,47 @@ cd "$SCRIPT_DIR"
 CONVERTER=$(get_converter "$KEYBOARD_NAME")
 KEYMAP=$(get_keymap "$KEYBOARD_NAME")
 
+if uses_ee_hands "$KEYBOARD_PATH" "$KEYMAP"; then
+    if [ -z "$SIDE" ]; then
+        echo "Error: $KEYBOARD_NAME defines EE_HANDS, so each half needs its own build."
+        echo "Name the side, and run the script once for each half:"
+        echo ""
+        echo "    $0 $KEYBOARD_NAME left"
+        echo "    $0 $KEYBOARD_NAME right"
+        exit 1
+    fi
+elif [ -n "$SIDE" ]; then
+    echo "Error: $KEYBOARD_NAME takes one file for both halves, so it accepts no side."
+    echo "It defines no EE_HANDS. Run:"
+    echo ""
+    echo "    $0 $KEYBOARD_NAME"
+    exit 1
+fi
+
+TARGET="${KEYBOARD_PATH}:${KEYMAP}"
+FIRMWARE="${KEYBOARD_PATH//\//_}_${KEYMAP}"
+
 if [ -n "$CONVERTER" ]; then
-    echo "Building $KEYBOARD_NAME ($KEYBOARD_PATH:$KEYMAP) with CONVERT_TO=$CONVERTER..."
-    make "${KEYBOARD_PATH}:${KEYMAP}" CONVERT_TO="$CONVERTER"
+    FIRMWARE="${FIRMWARE}_${CONVERTER}"
+fi
+
+if [ -n "$SIDE" ]; then
+    TARGET="${TARGET}:uf2-split-${SIDE}"
+    echo "Building $KEYBOARD_NAME ($KEYBOARD_PATH:$KEYMAP) for the $SIDE half..."
+    echo "Put the $SIDE half into the bootloader. The build waits for the drive."
 else
     echo "Building $KEYBOARD_NAME ($KEYBOARD_PATH:$KEYMAP)..."
-    make "${KEYBOARD_PATH}:${KEYMAP}"
+fi
+
+if [ -n "$CONVERTER" ]; then
+    make "$TARGET" CONVERT_TO="$CONVERTER"
+else
+    make "$TARGET"
+fi
+
+# Both sides write the same file name, so the second build would overwrite the
+# first. Rename each one, and keep both.
+if [ -n "$SIDE" ] && [ -f "$FIRMWARE.uf2" ]; then
+    mv "$FIRMWARE.uf2" "${FIRMWARE}_${SIDE}.uf2"
+    echo "Kept the firmware as ${FIRMWARE}_${SIDE}.uf2"
 fi
