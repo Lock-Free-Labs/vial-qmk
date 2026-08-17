@@ -173,6 +173,41 @@ assert_file_exists() {
     fi
 }
 
+assert_file_absent() {
+    local path="$1"
+    if [ -e "$path" ]; then
+        fail "wanted no file [$path], and it exists"
+    else
+        pass
+    fi
+}
+
+# Asserts that the build finished, and that its output holds the text.
+assert_output_holds() {
+    local expected_text="$1"
+    if [ "$STATUS" -ne 0 ]; then
+        fail "wanted a zero exit, got $STATUS, output [$OUTPUT]"
+    elif [[ "$OUTPUT" != *"$expected_text"* ]]; then
+        fail "wanted the output to hold [$expected_text], got [$OUTPUT]"
+    else
+        pass
+    fi
+}
+
+# Asserts that the script stopped with a non-zero exit, and that its output
+# holds the text. The script runs make first here, so assert_refused, which
+# also wants no make call, does not fit.
+assert_stopped_with() {
+    local expected_text="$1"
+    if [ "$STATUS" -eq 0 ]; then
+        fail "wanted a non-zero exit, got 0, output [$OUTPUT]"
+    elif [[ "$OUTPUT" != *"$expected_text"* ]]; then
+        fail "wanted the message to hold [$expected_text], got [$OUTPUT]"
+    else
+        pass
+    fi
+}
+
 # --- The tests --------------------------------------------------------------
 
 EE_HANDS_CONFIG='#pragma once
@@ -215,6 +250,42 @@ test_a_dfu_keyboard_flashes_with_dfu() {
     write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
     QMK_BOOTLOADER=atmel-dfu run_in_sandbox "$sandbox" crkbd right
     assert_make_argv "crkbd/rev1:vial:dfu-split-right"
+}
+
+test_a_uf2boot_keyboard_flashes_with_uf2() {
+    start_test "a uf2boot keyboard gives the uf2-split-left target"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=uf2boot run_in_sandbox "$sandbox" crkbd left
+    unset QMK_BOOTLOADER
+    assert_make_argv "crkbd/rev1:vial:uf2-split-left"
+}
+
+test_an_stm32_keyboard_flashes_with_dfu_util() {
+    start_test "an stm32-dfu keyboard gives the dfu-util-split-left target"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=stm32-dfu run_in_sandbox "$sandbox" crkbd left
+    unset QMK_BOOTLOADER
+    assert_make_argv "crkbd/rev1:vial:dfu-util-split-left"
+}
+
+# `dfu-util-split-left` runs the `dfu-util` target of
+# platforms/chibios/flash.mk:58, and that target runs plain dfu-util through
+# EXEC_DFU_UTIL (lines 41-43). The `flash` rule of the same file sends a WB32
+# board to EXEC_WB32_DFU_UPDATER on MCU_FAMILY, not on the bootloader name
+# (lines 114-115), and that rule runs wb32-dfu-updater_cli. Thus a WB32 board on
+# `dfu-util-split-<side>` takes the wrong tool, and the script must refuse it.
+test_a_wb32_keyboard_is_refused() {
+    start_test "a wb32-dfu keyboard is refused, and named"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=wb32-dfu run_in_sandbox "$sandbox" crkbd left
+    unset QMK_BOOTLOADER
+    assert_refused "wb32-dfu"
 }
 
 test_an_unknown_bootloader_is_refused() {
@@ -322,15 +393,69 @@ test_a_sided_build_keeps_the_file_under_a_sided_name() {
     assert_file_exists "$sandbox/tree/geigeigeist_totem_vial_left.uf2"
 }
 
-test_a_sided_avr_build_keeps_the_hex_under_a_sided_name() {
-    start_test "a sided AVR build renames the .hex to hold the side"
+# A ChibiOS dfu-util build writes a .bin, and the side reaches the compiler
+# there too: platforms/chibios/flash.mk:50-56 adds -DINIT_EE_HANDS_LEFT for
+# `dfu-util-split-left` exactly as it does for `uf2-split-left`. Thus the two
+# halves hold different bytes, and both files are worth a name.
+test_a_sided_dfu_util_build_keeps_the_bin_under_a_sided_name() {
+    start_test "a sided dfu-util build renames the .bin to hold the side"
     local sandbox
     sandbox="$(new_sandbox)"
     write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    MAKE_ARTIFACT="crkbd_rev1_vial.hex" QMK_BOOTLOADER=caterina \
+    MAKE_ARTIFACT="crkbd_rev1_vial.bin" QMK_BOOTLOADER=stm32-dfu \
         run_in_sandbox "$sandbox" crkbd left
     unset MAKE_ARTIFACT
-    assert_file_exists "$sandbox/tree/crkbd_rev1_vial_left.hex"
+    unset QMK_BOOTLOADER
+    assert_file_exists "$sandbox/tree/crkbd_rev1_vial_left.bin"
+}
+
+# The sentence that a build prints when the side changes no firmware byte.
+ONE_FILE_TEXT='Both halves take one firmware file'
+
+# The AVR split targets send the handedness through the programmer, from
+# eeprom-lefthand.eep or eeprom-righthand.eep: `dfu-split-left` at
+# platforms/avr/flash.mk:70-74, and `avrdude-split-left` at lines 126-130.
+# Neither target adds a compiler define, so the .hex holds the same bytes for
+# both halves. A sided name on that file would claim a difference that the file
+# does not hold.
+AVR_SIDED_BOOTLOADERS=(caterina atmel-dfu)
+
+test_a_sided_avr_build_keeps_one_file_for_both_halves() {
+    local bootloader sandbox
+    for bootloader in "${AVR_SIDED_BOOTLOADERS[@]}"; do
+        sandbox="$(new_sandbox)"
+        write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
+        MAKE_ARTIFACT="crkbd_rev1_vial.hex" QMK_BOOTLOADER="$bootloader" \
+            run_in_sandbox "$sandbox" crkbd left
+        unset MAKE_ARTIFACT
+        unset QMK_BOOTLOADER
+
+        start_test "a $bootloader build keeps the .hex under its plain name"
+        assert_file_exists "$sandbox/tree/crkbd_rev1_vial.hex"
+
+        start_test "a $bootloader build writes no sided .hex"
+        assert_file_absent "$sandbox/tree/crkbd_rev1_vial_left.hex"
+
+        start_test "a $bootloader build says that both halves take one file"
+        assert_output_holds "$ONE_FILE_TEXT"
+    done
+}
+
+# The rename holds the only copy of one half. When the build leaves no file,
+# the rename has nothing to keep, and the next build overwrites the half that
+# this build made. Thus the script must stop, and it must name the files that
+# it looked for.
+test_a_sided_uf2_build_with_no_firmware_stops() {
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" geigeigeist/totem/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" totem left
+
+    start_test "a sided uf2 build that writes no firmware stops the script"
+    assert_stopped_with "geigeigeist_totem_vial.uf2"
+
+    start_test "a sided uf2 build that writes no firmware keeps no sided file"
+    assert_file_absent "$sandbox/tree/geigeigeist_totem_vial_left.uf2"
 }
 
 test_a_commented_define_is_not_a_definition() {
@@ -591,7 +716,9 @@ test_a_plain_keyboard_still_builds
 test_an_unknown_keyboard_is_refused
 test_no_argument_shows_the_usage
 test_a_sided_build_keeps_the_file_under_a_sided_name
-test_a_sided_avr_build_keeps_the_hex_under_a_sided_name
+test_a_sided_dfu_util_build_keeps_the_bin_under_a_sided_name
+test_a_sided_avr_build_keeps_one_file_for_both_halves
+test_a_sided_uf2_build_with_no_firmware_stops
 test_a_commented_define_is_not_a_definition
 test_ee_hands_in_the_keymap_config_counts
 test_ee_hands_in_a_keymap_above_the_keyboard_counts
@@ -605,6 +732,9 @@ test_an_unrelated_define_does_not_count
 test_a_missing_keyboard_directory_fails_closed
 test_a_caterina_keyboard_flashes_with_avrdude
 test_a_dfu_keyboard_flashes_with_dfu
+test_a_uf2boot_keyboard_flashes_with_uf2
+test_an_stm32_keyboard_flashes_with_dfu_util
+test_a_wb32_keyboard_is_refused
 test_an_unknown_bootloader_is_refused
 test_a_silent_qmk_cli_stops_the_build
 test_a_converted_keyboard_that_needs_a_side_is_refused
