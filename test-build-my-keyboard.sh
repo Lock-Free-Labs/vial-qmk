@@ -2,10 +2,15 @@
 # Tests for build-my-keyboard.sh.
 #
 # Usage: ./test-build-my-keyboard.sh
+#        SKIP_BUILD_TESTS=1 ./test-build-my-keyboard.sh   (compiles nothing)
 #
 # Each test runs the script inside a private sandbox. The sandbox holds a fake
 # QMK tree and a fake `make` that records its arguments and runs no build. Thus
 # a test proves which make target the script chooses, and it compiles nothing.
+#
+# The compile smoke test near the bottom is the one exception. It runs the real
+# `make`, and it really builds firmware, because a fake `make` sees no compiler
+# error. That section states its own rules.
 #
 # `mktemp -d` creates each sandbox, so two concurrent runs of this file never
 # share a path. Never replace it with a fixed name under /tmp.
@@ -963,6 +968,155 @@ test_the_root_shell_scripts_pass_shellcheck() {
     done
 }
 
+# --- The compile smoke test -------------------------------------------------
+#
+# Every test above runs a fake `make`, so no test above compiles one byte. The
+# QMK 2025 update broke the Corne keymap in three ways at one time, and each way
+# stopped a compiler, a linker, or an archiver. A fake `make` reads none of
+# them. Thus this section runs the real `make`, and it really builds firmware.
+#
+# The section runs by default, because a guard behind a flag guards nothing.
+# Set SKIP_BUILD_TESTS to leave it out, and read the notice that the skip
+# prints. A silent skip looks exactly like a pass.
+#
+# The build shares `.build/` at the root of this repository with every other
+# build of this tree, and it keeps that directory, because a private build
+# directory makes every run a cold build of some minutes. Thus this section is
+# the one part of this file that two concurrent runs share. Two builds of one
+# tree at one time clash for the same reason that two runs of `make` clash, and
+# the clash gives a loud failure, never a false pass. Set SKIP_BUILD_TESTS in a
+# run beside another build.
+
+# The environment variable that leaves this section out. Any value counts.
+SKIP_BUILD_TESTS_NAME='SKIP_BUILD_TESTS'
+
+# Every firmware that this suite compiles. Each row holds the make target and
+# the extra arguments of the build, and an empty second field means none. Add a
+# row of one line, and the suite compiles that firmware too.
+#
+# The wired Corne with the rp2040_ce converter is the build that this owner
+# flashes, and the QMK 2025 update broke it. That update also broke the AVR
+# Corne in two more ways, and neither way reaches an RP2040 build: the EEPROM
+# assertion fires on the 1024 bytes of an ATmega32U4 alone, and the serial
+# driver of the converter overrides the value that broke the AVR archive step.
+#
+# A plain `crkbd/rev1:vial` row cannot hold those two, because this keymap takes
+# 48094 bytes and an ATmega32U4 holds 28672. A `crkbd/rev1:vial:elf` row stops
+# before the size check and does hold them, and it asserts firmware that no
+# ATmega32U4 can run.
+BUILD_ROWS=(
+    "crkbd/rev1:vial|CONVERT_TO=rp2040_ce"
+)
+
+# The number of lines of build output that a failure reports. A compiler error
+# and the make lines below it fit in this many, so the reader sees the reason
+# without a second build of some minutes.
+BUILD_OUTPUT_TAIL_LINES=30
+
+# The extensions that a QMK build gives a firmware file. The build leaves one
+# such file beside this script, and the cleanup below takes it away.
+FIRMWARE_EXTENSIONS=(uf2 hex bin)
+
+# Answers with the toolchain directories that build-my-keyboard.sh puts on
+# PATH. The compilers live there, and a build without them finds no compiler.
+# The answer comes from the script under test, so the two never drift.
+#
+# The `[$]` of the pattern is a literal dollar sign. A `\$` reads the same to
+# sed, and ShellCheck reads it as a variable that single quotes hold back.
+toolchain_path() {
+    sed -n 's/^export PATH="\(.*\):[$]PATH"$/\1/p' "$SCRIPT_UNDER_TEST"
+}
+
+# Answers with the firmware file name that a build row leaves beside this
+# script, without its extension. QMK names that file after the make target,
+# with every / and : as _, and it appends the converter of a converted build.
+build_firmware_base() {
+    local target="$1" arguments="$2" base converter
+    base="${target//\//_}"
+    base="${base//:/_}"
+    converter="$(printf '%s\n' "$arguments" |
+        sed -n 's/.*CONVERT_TO=\([^ ]*\).*/\1/p')"
+    [ -n "$converter" ] && base="${base}_${converter}"
+    printf '%s' "$base"
+}
+
+# Takes the firmware file of a build row away from the root of this repository.
+# Give the file name without its extension.
+#
+# The file is gitignored, so it dirties no commit. It still must go:
+# build-my-keyboard.sh reads that file after its own build, and a file that this
+# test left behind answers for a build that never ran.
+#
+# `.build/` stays, because the next run reads it and compiles only what changed.
+remove_root_firmware() {
+    local base="$1" extension
+    [ -n "$base" ] || return 0
+    for extension in "${FIRMWARE_EXTENSIONS[@]}"; do
+        rm -f "$TEST_DIR/$base.$extension"
+    done
+}
+
+# Compiles one build row with the real `make`, and reports what it found. Give
+# the make target and the extra arguments of the row.
+#
+# The build runs at the root of this repository, because QMK builds from there
+# alone. A failure reports the tail of the build output, so the reader reads the
+# compiler error here and never runs the build again to see it.
+compile_build_row() {
+    local target="$1" arguments="$2" toolchain base output status
+    local make_argv=("$target") extra=()
+
+    start_test "$target $arguments compiles"
+
+    toolchain="$(toolchain_path)"
+    if [ -z "$toolchain" ]; then
+        fail "read no toolchain PATH from $SCRIPT_UNDER_TEST"
+        return
+    fi
+
+    if [ -n "$arguments" ]; then
+        read -r -a extra <<< "$arguments"
+        make_argv+=("${extra[@]}")
+    fi
+
+    base="$(build_firmware_base "$target" "$arguments")"
+    output="$(cd "$TEST_DIR" && PATH="$toolchain:$PATH" make "${make_argv[@]}" 2>&1)"
+    status=$?
+    remove_root_firmware "$base"
+
+    if [ "$status" -eq 0 ]; then
+        pass
+    else
+        fail "make ${make_argv[*]} exited $status. The build output ends with:
+$(printf '%s\n' "$output" | tail -n "$BUILD_OUTPUT_TAIL_LINES")"
+    fi
+}
+
+# Prints the skip notice. It names every row that compiled nothing, because a
+# reader who counts the passes alone reads a skipped row as a green row.
+announce_the_skipped_builds() {
+    local row
+    printf '\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n'
+    printf '!!!!  %s IS SET. NO TEST IN THIS RUN COMPILED FIRMWARE.\n' \
+        "$SKIP_BUILD_TESTS_NAME"
+    for row in "${BUILD_ROWS[@]}"; do
+        printf '!!!!  SKIPPED BUILD: make %s %s\n' "${row%%|*}" "${row#*|}"
+    done
+    printf '!!!!  Unset %s to compile these builds.\n' "$SKIP_BUILD_TESTS_NAME"
+    printf '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n\n'
+}
+
+test_every_build_row_compiles() {
+    local row
+    if [ -n "${SKIP_BUILD_TESTS:-}" ]; then
+        announce_the_skipped_builds
+        return
+    fi
+    for row in "${BUILD_ROWS[@]}"; do
+        compile_build_row "${row%%|*}" "${row#*|}"
+    done
+}
+
 # --- The runner -------------------------------------------------------------
 
 cleanup() {
@@ -1027,6 +1181,7 @@ test_the_real_tree_gives_the_expected_answer
 test_the_real_tree_sided_rows_cover_every_split_handed_keyboard
 test_the_real_tree_gives_the_expected_sided_target
 test_the_root_shell_scripts_pass_shellcheck
+test_every_build_row_compiles
 
 printf '\n%d passed, %d failed\n' "$PASS_COUNT" "$FAIL_COUNT"
 [ "$FAIL_COUNT" -eq 0 ]
