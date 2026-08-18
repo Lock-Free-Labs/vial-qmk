@@ -66,6 +66,17 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define EE_HANDS
 #define DOUBLE_TAP_SHIFT_TURNS_ON_CAPS_WORD
 
+// The rp2040_ce converter adds -DUSB_VBUS_PIN=19U, and
+// platforms/chibios/chibios_config.h then leaves SPLIT_USB_DETECT off. Without
+// that macro, quantum/split_common/split_util.c reads GPIO 19 one time to find
+// the master half. This owner does not know the wiring of GPIO 19 on this
+// board. A floating pin gives a half that never becomes the master. This
+// define keeps the poll of usb_connected_state(), which every build before this
+// converter used.
+#ifndef SPLIT_USB_DETECT
+#    define SPLIT_USB_DETECT
+#endif
+
 // keyboards/crkbd/info.json sets "max_brightness": 120, and QMK writes that
 // value into the generated info_config.h. That header comes before this file,
 // so a plain #define here is a redefinition, and -Werror stops the build.
