@@ -986,26 +986,47 @@ test_the_root_shell_scripts_pass_shellcheck() {
 # tree at one time clash for the same reason that two runs of `make` clash, and
 # the clash gives a loud failure, never a false pass. Set SKIP_BUILD_TESTS in a
 # run beside another build.
+#
+# A build that stops in the middle can also leave objects from two different
+# configurations in `.build/`, and QMK does not always replace them. The link
+# step then reports an undefined reference to a symbol that a `#define`
+# controls, such as nvm_dynamic_keymap_set_alt_repeat_key. That failure holds
+# until somebody removes the object directory of the target. Remove
+# `.build/obj_<target>` and run the suite again.
 
 # The environment variable that leaves this section out. Any value counts.
 SKIP_BUILD_TESTS_NAME='SKIP_BUILD_TESTS'
 
-# Every firmware that this suite compiles. Each row holds the make target and
-# the extra arguments of the build, and an empty second field means none. Add a
-# row of one line, and the suite compiles that firmware too.
+# Every firmware that this suite compiles. Each row holds three fields: the make
+# target, the extra arguments of the build, and a note. An empty second field
+# means no extra argument. Add a row of one line, and the suite compiles that
+# firmware too.
 #
-# The wired Corne with the rp2040_ce converter is the build that this owner
-# flashes, and the QMK 2025 update broke it. That update also broke the AVR
-# Corne in two more ways, and neither way reaches an RP2040 build: the EEPROM
-# assertion fires on the 1024 bytes of an ATmega32U4 alone, and the serial
-# driver of the converter overrides the value that broke the AVR archive step.
+# The note goes into the name of the test, because a reader of the results reads
+# the names alone. Thus a note must say what a green row proves, and it must say
+# what that row does not prove.
 #
-# A plain `crkbd/rev1:vial` row cannot hold those two, because this keymap takes
-# 48094 bytes and an ATmega32U4 holds 28672. A `crkbd/rev1:vial:elf` row stops
-# before the size check and does hold them, and it asserts firmware that no
-# ATmega32U4 can run.
+# The QMK 2025 update broke this keymap in three ways, and each row holds part
+# of that ground:
+#
+#   RGB_MATRIX_MAXIMUM_BRIGHTNESS redefined     ->  the rp2040_ce row
+#   the dynamic macros below the EEPROM floor   ->  the :elf row
+#   SERIAL_DRIVER = vendor                      ->  the :elf row
+#
+# Neither of the last two reaches an RP2040 build. The EEPROM assertion fires on
+# the 1024 bytes of an ATmega32U4 alone, and the converter overrides the serial
+# driver value that broke the AVR archive step. Thus the rp2040_ce row alone
+# leaves two of the three defects free to come back.
+#
+# The second row asks for `:elf`, and that target stops before check-size on
+# purpose. This keymap links to 48094 bytes, an ATmega32U4 holds 28672, and
+# check-size therefore fails a plain `crkbd/rev1:vial` row with every fix in
+# place. That is the reason a plain AVR row cannot exist here. The `:elf` row
+# compiles and links the AVR build, which is where both AVR defects stop it, and
+# it makes no claim about a board.
 BUILD_ROWS=(
-    "crkbd/rev1:vial|CONVERT_TO=rp2040_ce"
+    "crkbd/rev1:vial|CONVERT_TO=rp2040_ce|This firmware runs on the RP2040 Corne of this owner."
+    "crkbd/rev1:vial:elf||This AVR object is too large for an ATmega32U4, and it guards the keymap configuration alone."
 )
 
 # The number of lines of build output that a failure reports. A compiler error
@@ -1027,12 +1048,39 @@ toolchain_path() {
     sed -n 's/^export PATH="\(.*\):[$]PATH"$/\1/p' "$SCRIPT_UNDER_TEST"
 }
 
+# Splits a build row into its three fields. Sets ROW_TARGET, ROW_ARGUMENTS, and
+# ROW_NOTE. Two callers read a row, and one reader keeps them on one format.
+split_build_row() {
+    local row="$1" rest
+    ROW_TARGET="${row%%|*}"
+    rest="${row#*|}"
+    ROW_ARGUMENTS="${rest%%|*}"
+    ROW_NOTE="${rest#*|}"
+}
+
+# Answers with the make command line of a build row, without the word `make`. A
+# row with no extra argument gives the target alone, and thus no trailing space.
+build_row_label() {
+    local target="$1" arguments="$2"
+    if [ -n "$arguments" ]; then
+        printf '%s %s' "$target" "$arguments"
+    else
+        printf '%s' "$target"
+    fi
+}
+
 # Answers with the firmware file name that a build row leaves beside this
 # script, without its extension. QMK names that file after the make target,
 # with every / and : as _, and it appends the converter of a converted build.
+#
+# A make target of the form keyboard:keymap:step carries a third field, which
+# names the build step. QMK keeps no part of that field in the file name, so
+# `cut` drops it. The `:elf` row writes no file beside this script at all, and
+# a row that names a flash step does write one.
 build_firmware_base() {
     local target="$1" arguments="$2" base converter
-    base="${target//\//_}"
+    base="$(printf '%s' "$target" | cut -d: -f1,2)"
+    base="${base//\//_}"
     base="${base//:/_}"
     converter="$(printf '%s\n' "$arguments" |
         sed -n 's/.*CONVERT_TO=\([^ ]*\).*/\1/p')"
@@ -1057,16 +1105,16 @@ remove_root_firmware() {
 }
 
 # Compiles one build row with the real `make`, and reports what it found. Give
-# the make target and the extra arguments of the row.
+# the make target, the extra arguments, and the note of the row.
 #
 # The build runs at the root of this repository, because QMK builds from there
 # alone. A failure reports the tail of the build output, so the reader reads the
 # compiler error here and never runs the build again to see it.
 compile_build_row() {
-    local target="$1" arguments="$2" toolchain base output status
+    local target="$1" arguments="$2" note="$3" toolchain base output status
     local make_argv=("$target") extra=()
 
-    start_test "$target $arguments compiles"
+    start_test "$(build_row_label "$target" "$arguments") compiles. $note"
 
     toolchain="$(toolchain_path)"
     if [ -z "$toolchain" ]; then
@@ -1100,7 +1148,9 @@ announce_the_skipped_builds() {
     printf '!!!!  %s IS SET. NO TEST IN THIS RUN COMPILED FIRMWARE.\n' \
         "$SKIP_BUILD_TESTS_NAME"
     for row in "${BUILD_ROWS[@]}"; do
-        printf '!!!!  SKIPPED BUILD: make %s %s\n' "${row%%|*}" "${row#*|}"
+        split_build_row "$row"
+        printf '!!!!  SKIPPED BUILD: make %s\n' \
+            "$(build_row_label "$ROW_TARGET" "$ROW_ARGUMENTS")"
     done
     printf '!!!!  Unset %s to compile these builds.\n' "$SKIP_BUILD_TESTS_NAME"
     printf '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n\n'
@@ -1113,7 +1163,8 @@ test_every_build_row_compiles() {
         return
     fi
     for row in "${BUILD_ROWS[@]}"; do
-        compile_build_row "${row%%|*}" "${row#*|}"
+        split_build_row "$row"
+        compile_build_row "$ROW_TARGET" "$ROW_ARGUMENTS" "$ROW_NOTE"
     done
 }
 
