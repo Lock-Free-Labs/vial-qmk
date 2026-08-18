@@ -2,10 +2,15 @@
 # Tests for build-my-keyboard.sh.
 #
 # Usage: ./test-build-my-keyboard.sh
+#        SKIP_BUILD_TESTS=1 ./test-build-my-keyboard.sh   (compiles nothing)
 #
 # Each test runs the script inside a private sandbox. The sandbox holds a fake
 # QMK tree and a fake `make` that records its arguments and runs no build. Thus
 # a test proves which make target the script chooses, and it compiles nothing.
+#
+# The compile smoke test near the bottom is the one exception. It runs the real
+# `make`, and it really builds firmware, because a fake `make` sees no compiler
+# error. That section states its own rules.
 #
 # `mktemp -d` creates each sandbox, so two concurrent runs of this file never
 # share a path. Never replace it with a fixed name under /tmp.
@@ -78,6 +83,34 @@ write_config() {
     local sandbox="$1" relative_path="$2" body="$3"
     mkdir -p "$sandbox/tree/keyboards/$(dirname "$relative_path")"
     printf '%s\n' "$body" > "$sandbox/tree/keyboards/$relative_path"
+}
+
+# The two file names that carry a converter definition.
+CONVERTER_MK_NAME='converter.mk'
+PRE_CONVERTER_MK_NAME='pre_converter.mk'
+
+# Writes a converter definition into the sandbox tree. Give the platform
+# directory, the converter directory name, and the body.
+#
+# A converter replaces the board of a keyboard, so it replaces the bootloader
+# too. QMK keeps that bootloader in this file, and the script reads it from
+# here. The QMK CLI cannot answer for it, because the CLI reads the keyboard
+# and reports the board that the keyboard names.
+write_converter() {
+    local sandbox="$1" platform="$2" directory="$3" body="$4"
+    local converter_dir="$sandbox/tree/platforms/$platform/converters/$directory"
+    mkdir -p "$converter_dir"
+    printf '%s\n' "$body" > "$converter_dir/$CONVERTER_MK_NAME"
+}
+
+# Writes a pre_converter.mk into the sandbox tree, with the same arguments.
+# QMK gives a deprecated converter name this file alone, and the file names the
+# converter that took its place.
+write_pre_converter() {
+    local sandbox="$1" platform="$2" directory="$3" body="$4"
+    local converter_dir="$sandbox/tree/platforms/$platform/converters/$directory"
+    mkdir -p "$converter_dir"
+    printf '%s\n' "$body" > "$converter_dir/$PRE_CONVERTER_MK_NAME"
 }
 
 # The two file names that make a directory a keymap.
@@ -271,38 +304,38 @@ test_a_caterina_keyboard_flashes_with_avrdude() {
     start_test "a caterina keyboard gives the avrdude-split-left target"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=caterina run_in_sandbox "$sandbox" crkbd left
-    assert_make_argv "crkbd/rev1:vial:avrdude-split-left"
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=caterina run_in_sandbox "$sandbox" lily58 left
+    assert_make_argv "lily58/r2g:vial:avrdude-split-left"
 }
 
 test_a_dfu_keyboard_flashes_with_dfu() {
     start_test "an atmel-dfu keyboard gives the dfu-split-right target"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=atmel-dfu run_in_sandbox "$sandbox" crkbd right
-    assert_make_argv "crkbd/rev1:vial:dfu-split-right"
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=atmel-dfu run_in_sandbox "$sandbox" lily58 right
+    assert_make_argv "lily58/r2g:vial:dfu-split-right"
 }
 
 test_a_uf2boot_keyboard_flashes_with_uf2() {
     start_test "a uf2boot keyboard gives the uf2-split-left target"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=uf2boot run_in_sandbox "$sandbox" crkbd left
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=uf2boot run_in_sandbox "$sandbox" lily58 left
     unset QMK_BOOTLOADER
-    assert_make_argv "crkbd/rev1:vial:uf2-split-left"
+    assert_make_argv "lily58/r2g:vial:uf2-split-left"
 }
 
 test_an_stm32_keyboard_flashes_with_dfu_util() {
     start_test "an stm32-dfu keyboard gives the dfu-util-split-left target"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=stm32-dfu run_in_sandbox "$sandbox" crkbd left
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=stm32-dfu run_in_sandbox "$sandbox" lily58 left
     unset QMK_BOOTLOADER
-    assert_make_argv "crkbd/rev1:vial:dfu-util-split-left"
+    assert_make_argv "lily58/r2g:vial:dfu-util-split-left"
 }
 
 # `dfu-util-split-left` runs the `dfu-util` target of
@@ -315,8 +348,8 @@ test_a_wb32_keyboard_is_refused() {
     start_test "a wb32-dfu keyboard is refused, and named"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=wb32-dfu run_in_sandbox "$sandbox" crkbd left
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=wb32-dfu run_in_sandbox "$sandbox" lily58 left
     unset QMK_BOOTLOADER
     assert_refused "wb32-dfu"
 }
@@ -325,8 +358,8 @@ test_an_unknown_bootloader_is_refused() {
     start_test "a bootloader with no split target is refused, and named"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=bootloader-from-mars run_in_sandbox "$sandbox" crkbd left
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=bootloader-from-mars run_in_sandbox "$sandbox" lily58 left
     assert_refused "bootloader-from-mars"
 }
 
@@ -334,18 +367,138 @@ test_a_silent_qmk_cli_stops_the_build() {
     start_test "a QMK CLI that names no bootloader stops the build"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=none run_in_sandbox "$sandbox" crkbd left
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    QMK_BOOTLOADER=none run_in_sandbox "$sandbox" lily58 left
     assert_refused "bootloader"
 }
 
-test_a_converted_keyboard_that_needs_a_side_is_refused() {
-    start_test "a converter plus a side is refused, because the bootloader changes"
+# The converter of the sandbox sofle, and the bootloader that it carries.
+SANDBOX_CONVERTER_DIR='promicro_to_rp2040_ce'
+SANDBOX_CONVERTER_BOOTLOADER='BOOTLOADER := rp2040'
+
+# The converter that a deprecated name of the sandbox hands the build to. QMK
+# gives the same name to the real promicro_rp2040 converter of this tree.
+SANDBOX_REPLACEMENT_CONVERTER='sparkfun_pm2040'
+
+# A converter replaces the board, so it replaces the bootloader of the build.
+# The QMK CLI reads the keyboard alone, and it reports the board that the
+# keyboard names. Thus the CLI answers for hardware that a converted build
+# never runs, and the script must read the converter instead.
+#
+# QMK_BOOTLOADER is caterina here, which is an AVR bootloader and gives an
+# avrdude target. The converter names rp2040. A script that reads the CLI takes
+# caterina and flashes a UF2 board with avrdude, so this test fails on the
+# answer that the CLI gives.
+test_a_converted_keyboard_that_needs_a_side_takes_the_converter_bootloader() {
+    start_test "a converter plus a side takes the bootloader of the converter"
     local sandbox
     sandbox="$(new_sandbox)"
     write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
-    QMK_BOOTLOADER=caterina run_in_sandbox "$sandbox" sofle left
+    write_converter "$sandbox" chibios "$SANDBOX_CONVERTER_DIR" \
+        "$SANDBOX_CONVERTER_BOOTLOADER"
+    MAKE_ARTIFACT="sofle_rev1_bertotrackpad_rp2040_ce.uf2" QMK_BOOTLOADER=caterina \
+        run_in_sandbox "$sandbox" sofle left
+    unset MAKE_ARTIFACT
+    unset QMK_BOOTLOADER
+    assert_make_argv "sofle/rev1:bertotrackpad:uf2-split-left CONVERT_TO=rp2040_ce"
+}
+
+# The sided name reaches a converted build too. platforms/chibios/flash.mk:50-56
+# adds -DINIT_EE_HANDS_LEFT for `uf2-split-left`, so the two halves hold
+# different bytes, and both files are worth a name.
+test_a_converted_sided_build_keeps_the_file_under_a_sided_name() {
+    start_test "a converted sided build renames the firmware to hold the side"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    write_converter "$sandbox" chibios "$SANDBOX_CONVERTER_DIR" \
+        "$SANDBOX_CONVERTER_BOOTLOADER"
+    MAKE_ARTIFACT="sofle_rev1_bertotrackpad_rp2040_ce.uf2" \
+        run_in_sandbox "$sandbox" sofle left
+    unset MAKE_ARTIFACT
+    assert_file_exists "$sandbox/tree/sofle_rev1_bertotrackpad_rp2040_ce_left.uf2"
+}
+
+# A converter that QMK does not define leaves the script with no bootloader. A
+# guess there flashes a board with the wrong tool, so the script must refuse and
+# name the converter.
+test_a_converter_that_qmk_does_not_define_is_refused() {
+    start_test "a converter with no definition in QMK is refused, and named"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    run_in_sandbox "$sandbox" sofle left
     assert_refused "rp2040_ce"
+}
+
+# QMK gives a deprecated converter name a pre_converter.mk and no converter.mk.
+# That file names the converter that took its place, and the bootloader lives
+# with the replacement. The script follows that name.
+test_a_deprecated_converter_follows_its_replacement() {
+    start_test "a converter that names a replacement takes the bootloader of it"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    write_pre_converter "$sandbox" chibios "$SANDBOX_CONVERTER_DIR" \
+        "ACTIVE_CONVERTER:=$SANDBOX_REPLACEMENT_CONVERTER"
+    write_converter "$sandbox" chibios "promicro_to_$SANDBOX_REPLACEMENT_CONVERTER" \
+        "$SANDBOX_CONVERTER_BOOTLOADER"
+    MAKE_ARTIFACT="sofle_rev1_bertotrackpad_rp2040_ce.uf2" \
+        run_in_sandbox "$sandbox" sofle left
+    unset MAKE_ARTIFACT
+    assert_make_argv "sofle/rev1:bertotrackpad:uf2-split-left CONVERT_TO=rp2040_ce"
+}
+
+# A hop leaves the function on the replacement name, and the caller knows the
+# name that it gave alone. Thus a refusal after a hop must name the converter of
+# the caller. It must name the replacement too, because the missing
+# converter.mk belongs to the replacement.
+#
+# The replacement here carries no converter.mk, so the hop ends with no
+# bootloader.
+test_a_refusal_after_a_hop_names_the_converter_that_was_asked_for() {
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    write_pre_converter "$sandbox" chibios "$SANDBOX_CONVERTER_DIR" \
+        "ACTIVE_CONVERTER:=$SANDBOX_REPLACEMENT_CONVERTER"
+    run_in_sandbox "$sandbox" sofle left
+
+    start_test "a refusal after a hop names the converter that was asked for"
+    assert_refused "rp2040_ce"
+
+    start_test "a refusal after a hop names the replacement converter too"
+    assert_refused "$SANDBOX_REPLACEMENT_CONVERTER"
+}
+
+# QMK names one converter directory for each board that the converter replaces,
+# such as promicro_to_rp2040_ce and elite_c_to_rp2040_ce. Every one of them
+# names the same bootloader today. Two answers would leave the script with no
+# way to pick, and a pick between two bootloaders is a guess.
+test_converters_that_disagree_on_the_bootloader_are_refused() {
+    start_test "converters that name two bootloaders are refused, and named"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    write_converter "$sandbox" chibios "$SANDBOX_CONVERTER_DIR" \
+        "$SANDBOX_CONVERTER_BOOTLOADER"
+    write_converter "$sandbox" chibios elite_c_to_rp2040_ce 'BOOTLOADER := stm32-dfu'
+    run_in_sandbox "$sandbox" sofle left
+    assert_refused "rp2040_ce"
+}
+
+# A converter names a bootloader that the case table of the script does not
+# hold. The script must refuse it exactly as it refuses an unmapped bootloader
+# from the QMK CLI.
+test_a_converter_bootloader_with_no_split_target_is_refused() {
+    start_test "a converter bootloader with no split target is refused, and named"
+    local sandbox
+    sandbox="$(new_sandbox)"
+    write_config "$sandbox" sofle/config.h "$EE_HANDS_CONFIG"
+    write_converter "$sandbox" chibios "$SANDBOX_CONVERTER_DIR" \
+        'BOOTLOADER := bootloader-from-mars'
+    run_in_sandbox "$sandbox" sofle left
+    assert_refused "bootloader-from-mars"
 }
 
 test_a_split_handed_keyboard_needs_a_side() {
@@ -434,12 +587,12 @@ test_a_sided_dfu_util_build_keeps_the_bin_under_a_sided_name() {
     start_test "a sided dfu-util build renames the .bin to hold the side"
     local sandbox
     sandbox="$(new_sandbox)"
-    write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-    MAKE_ARTIFACT="crkbd_rev1_vial.bin" QMK_BOOTLOADER=stm32-dfu \
-        run_in_sandbox "$sandbox" crkbd left
+    write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+    MAKE_ARTIFACT="lily58_r2g_vial.bin" QMK_BOOTLOADER=stm32-dfu \
+        run_in_sandbox "$sandbox" lily58 left
     unset MAKE_ARTIFACT
     unset QMK_BOOTLOADER
-    assert_file_exists "$sandbox/tree/crkbd_rev1_vial_left.bin"
+    assert_file_exists "$sandbox/tree/lily58_r2g_vial_left.bin"
 }
 
 # The sentence that a build prints when the side changes no firmware byte.
@@ -457,17 +610,17 @@ test_a_sided_avr_build_keeps_one_file_for_both_halves() {
     local bootloader sandbox
     for bootloader in "${AVR_SIDED_BOOTLOADERS[@]}"; do
         sandbox="$(new_sandbox)"
-        write_config "$sandbox" crkbd/config.h "$EE_HANDS_CONFIG"
-        MAKE_ARTIFACT="crkbd_rev1_vial.hex" QMK_BOOTLOADER="$bootloader" \
-            run_in_sandbox "$sandbox" crkbd left
+        write_config "$sandbox" lily58/config.h "$EE_HANDS_CONFIG"
+        MAKE_ARTIFACT="lily58_r2g_vial.hex" QMK_BOOTLOADER="$bootloader" \
+            run_in_sandbox "$sandbox" lily58 left
         unset MAKE_ARTIFACT
         unset QMK_BOOTLOADER
 
         start_test "a $bootloader build keeps the .hex under its plain name"
-        assert_file_exists "$sandbox/tree/crkbd_rev1_vial.hex"
+        assert_file_exists "$sandbox/tree/lily58_r2g_vial.hex"
 
         start_test "a $bootloader build writes no sided .hex"
-        assert_file_absent "$sandbox/tree/crkbd_rev1_vial_left.hex"
+        assert_file_absent "$sandbox/tree/lily58_r2g_vial_left.hex"
 
         start_test "a $bootloader build says that both halves take one file"
         assert_output_holds "$ONE_FILE_TEXT"
@@ -539,7 +692,7 @@ test_the_deepest_keymap_hides_the_keymaps_above_it() {
     write_keymap "$sandbox" crkbd/keymaps/vial
     write_config "$sandbox" crkbd/keymaps/vial/config.h "$EE_HANDS_CONFIG"
     run_in_sandbox "$sandbox" crkbd
-    assert_make_argv "crkbd/rev1:vial"
+    assert_make_argv "crkbd/rev1:vial CONVERT_TO=rp2040_ce"
 }
 
 test_ee_hands_in_a_parent_directory_counts() {
@@ -729,13 +882,18 @@ test_the_real_tree_gives_the_expected_answer() {
 
 # Every keyboard of this repository that needs a side, and the make target that
 # the real tree gives for its left half. A keyboard that asks for a side must
-# also name a target that its own platform defines. The Totem is RP2040 and
-# takes a ChibiOS target. The wired Corne is a Pro Micro on caterina, and it
-# takes an AVR target. A single hardcoded target family would serve one and
-# break the other.
+# also name a target that its own platform defines.
+#
+# The two rows reach the bootloader by two different roads. The Totem names its
+# own board, so the QMK CLI answers for it. The wired Corne names a Pro Micro
+# and converts to rp2040_ce, so the CLI answers caterina, which is the board
+# that the converter replaces. Only the converter holds the true answer.
+#
+# Both roads end at a UF2 target today. The sandbox tests above hold the AVR,
+# the STM32, and the refused answers, so no bootloader family loses its test.
 REAL_TREE_SIDED_ROWS=(
     "totem|geigeigeist/totem:vial:uf2-split-left"
-    "crkbd|crkbd/rev1:vial:avrdude-split-left"
+    "crkbd|crkbd/rev1:vial:uf2-split-left CONVERT_TO=rp2040_ce"
 )
 
 test_the_real_tree_sided_rows_cover_every_split_handed_keyboard() {
@@ -763,6 +921,399 @@ test_the_real_tree_gives_the_expected_sided_target() {
         start_test "the real $keyboard gives the $expected target"
         assert_make_argv "$expected"
     done
+}
+
+# --- The shell scripts themselves -------------------------------------------
+#
+# ShellCheck reads the scripts of this repository. A review found two ShellCheck
+# problems in one file at one time, so a reader alone does not hold this line.
+
+# The command that installs shellcheck on this machine.
+SHELLCHECK_INSTALL_COMMAND='brew install shellcheck'
+
+# Every shell script at the root of this repository. Add a script to this list,
+# and shellcheck reads it too. Never name a script anywhere else, because a
+# second list drifts from this one.
+ROOT_SHELL_SCRIPTS=(
+    build-my-keyboard.sh
+    test-build-my-keyboard.sh
+)
+
+# Runs shellcheck on the script, and reports what it found. Give the path below
+# the repository root.
+#
+# The severity stays at the default, which reports every message. SC2086 comes
+# in at the info level, so a stricter severity drops it.
+#
+# The test fails closed. When shellcheck is not on PATH, it fails and names the
+# install command. It never skips, because a skip prints no failure, and a
+# reader then reads a hole in the coverage as a clean run.
+check_with_shellcheck() {
+    local script="$1" findings
+    start_test "shellcheck finds no problem in $script"
+    if ! command -v shellcheck >/dev/null 2>&1; then
+        fail "shellcheck is not on PATH. Install it with: $SHELLCHECK_INSTALL_COMMAND"
+    elif ! findings="$(shellcheck "$TEST_DIR/$script" 2>&1)"; then
+        fail "shellcheck reports:
+$findings"
+    else
+        pass
+    fi
+}
+
+test_the_root_shell_scripts_pass_shellcheck() {
+    local script
+    for script in "${ROOT_SHELL_SCRIPTS[@]}"; do
+        check_with_shellcheck "$script"
+    done
+}
+
+# --- The compile smoke test -------------------------------------------------
+#
+# Every test above runs a fake `make`, so no test above compiles one byte. The
+# QMK 2025 update broke the Corne keymap in three ways at one time, and each way
+# stopped a compiler, a linker, or an archiver. A fake `make` reads none of
+# them. Thus this section runs the real `make`, and it really builds firmware.
+#
+# The section runs by default, because a guard behind a flag guards nothing.
+# Set SKIP_BUILD_TESTS to leave it out, and read the notice that the skip
+# prints. A silent skip looks exactly like a pass.
+#
+# The build shares `.build/` at the root of this repository with every other
+# build of this tree, and it keeps that directory, because a private build
+# directory makes every run a cold build of some minutes. Thus this section is
+# the one part of this file that two concurrent runs share. Two builds of one
+# tree at one time clash for the same reason that two runs of `make` clash, and
+# the clash gives a loud failure, never a false pass. Set SKIP_BUILD_TESTS in a
+# run beside another build.
+#
+# A build that stops in the middle can also leave objects from two different
+# configurations in `.build/`, and QMK does not always replace them. The link
+# step then reports an undefined reference to a symbol that a `#define`
+# controls, such as nvm_dynamic_keymap_set_alt_repeat_key. That failure holds
+# until somebody removes the object directory of the target. Remove
+# `.build/obj_<target>` and run the suite again.
+
+# The environment variable that leaves this section out. Any value counts.
+SKIP_BUILD_TESTS_NAME='SKIP_BUILD_TESTS'
+
+# Every firmware that this suite compiles. Each row holds three fields: the make
+# target, the extra arguments of the build, and a note. An empty second field
+# means no extra argument. Add a row of one line, and the suite compiles that
+# firmware too.
+#
+# The note goes into the name of the test, because a reader of the results reads
+# the names alone. Thus a note must say what a green row proves, and it must say
+# what that row does not prove.
+#
+# The QMK 2025 update broke this keymap in three ways, and each row holds part
+# of that ground:
+#
+#   RGB_MATRIX_MAXIMUM_BRIGHTNESS redefined     ->  the rp2040_ce row
+#   the dynamic macros below the EEPROM floor   ->  the :elf row
+#   SERIAL_DRIVER = vendor                      ->  the :elf row
+#
+# Neither of the last two reaches an RP2040 build. The EEPROM assertion fires on
+# the 1024 bytes of an ATmega32U4 alone, and the converter overrides the serial
+# driver value that broke the AVR archive step. Thus the rp2040_ce row alone
+# leaves two of the three defects free to come back.
+#
+# The second row asks for `:elf`, and that target stops before check-size on
+# purpose. This keymap links to 48094 bytes, an ATmega32U4 holds 28672, and
+# check-size therefore fails a plain `crkbd/rev1:vial` row with every fix in
+# place. That is the reason a plain AVR row cannot exist here. The `:elf` row
+# compiles and links the AVR build, which is where both AVR defects stop it, and
+# it makes no claim about a board.
+
+# The build of the RP2040 Corne. The macro probes below read the flag file that
+# this build leaves, so they take the target from here. Thus a probe always
+# reads a build that ran.
+RP2040_BUILD_TARGET='crkbd/rev1:vial'
+RP2040_BUILD_ARGUMENTS='CONVERT_TO=rp2040_ce'
+
+BUILD_ROWS=(
+    "$RP2040_BUILD_TARGET|$RP2040_BUILD_ARGUMENTS|This firmware runs on the RP2040 Corne of this owner."
+    "crkbd/rev1:vial:elf||This AVR object is too large for an ATmega32U4, and it guards the keymap configuration alone."
+)
+
+# The number of lines of build output that a failure reports. A compiler error
+# and the make lines below it fit in this many, so the reader sees the reason
+# without a second build of some minutes.
+BUILD_OUTPUT_TAIL_LINES=30
+
+# The extensions that a QMK build gives a firmware file. The build leaves one
+# such file beside this script, and the cleanup below takes it away.
+FIRMWARE_EXTENSIONS=(uf2 hex bin)
+
+# Answers with the toolchain directories that build-my-keyboard.sh puts on
+# PATH. The compilers live there, and a build without them finds no compiler.
+# The answer comes from the script under test, so the two never drift.
+#
+# The `[$]` of the pattern is a literal dollar sign. A `\$` reads the same to
+# sed, and ShellCheck reads it as a variable that single quotes hold back.
+toolchain_path() {
+    sed -n 's/^export PATH="\(.*\):[$]PATH"$/\1/p' "$SCRIPT_UNDER_TEST"
+}
+
+# Splits a build row into its three fields. Sets ROW_TARGET, ROW_ARGUMENTS, and
+# ROW_NOTE. Two callers read a row, and one reader keeps them on one format.
+split_build_row() {
+    local row="$1" rest
+    ROW_TARGET="${row%%|*}"
+    rest="${row#*|}"
+    ROW_ARGUMENTS="${rest%%|*}"
+    ROW_NOTE="${rest#*|}"
+}
+
+# Answers with the make command line of a build row, without the word `make`. A
+# row with no extra argument gives the target alone, and thus no trailing space.
+build_row_label() {
+    local target="$1" arguments="$2"
+    if [ -n "$arguments" ]; then
+        printf '%s %s' "$target" "$arguments"
+    else
+        printf '%s' "$target"
+    fi
+}
+
+# Answers with the firmware file name that a build row leaves beside this
+# script, without its extension. QMK names that file after the make target,
+# with every / and : as _, and it appends the converter of a converted build.
+#
+# A make target of the form keyboard:keymap:step carries a third field, which
+# names the build step. QMK keeps no part of that field in the file name, so
+# `cut` drops it. The `:elf` row writes no file beside this script at all, and
+# a row that names a flash step does write one.
+build_firmware_base() {
+    local target="$1" arguments="$2" base converter
+    base="$(printf '%s' "$target" | cut -d: -f1,2)"
+    base="${base//\//_}"
+    base="${base//:/_}"
+    converter="$(printf '%s\n' "$arguments" |
+        sed -n 's/.*CONVERT_TO=\([^ ]*\).*/\1/p')"
+    [ -n "$converter" ] && base="${base}_${converter}"
+    printf '%s' "$base"
+}
+
+# Takes the firmware file of a build row away from the root of this repository.
+# Give the file name without its extension.
+#
+# The file is gitignored, so it dirties no commit. It still must go:
+# build-my-keyboard.sh reads that file after its own build, and a file that this
+# test left behind answers for a build that never ran.
+#
+# `.build/` stays, because the next run reads it and compiles only what changed.
+remove_root_firmware() {
+    local base="$1" extension
+    [ -n "$base" ] || return 0
+    for extension in "${FIRMWARE_EXTENSIONS[@]}"; do
+        rm -f "$TEST_DIR/$base.$extension"
+    done
+}
+
+# Compiles one build row with the real `make`, and reports what it found. Give
+# the make target, the extra arguments, and the note of the row.
+#
+# The build runs at the root of this repository, because QMK builds from there
+# alone. A failure reports the tail of the build output, so the reader reads the
+# compiler error here and never runs the build again to see it.
+compile_build_row() {
+    local target="$1" arguments="$2" note="$3" toolchain base output status
+    local make_argv=("$target") extra=()
+
+    start_test "$(build_row_label "$target" "$arguments") compiles. $note"
+
+    toolchain="$(toolchain_path)"
+    if [ -z "$toolchain" ]; then
+        fail "read no toolchain PATH from $SCRIPT_UNDER_TEST"
+        return
+    fi
+
+    if [ -n "$arguments" ]; then
+        read -r -a extra <<< "$arguments"
+        make_argv+=("${extra[@]}")
+    fi
+
+    base="$(build_firmware_base "$target" "$arguments")"
+    output="$(cd "$TEST_DIR" && PATH="$toolchain:$PATH" make "${make_argv[@]}" 2>&1)"
+    status=$?
+    remove_root_firmware "$base"
+
+    if [ "$status" -eq 0 ]; then
+        pass
+    else
+        fail "make ${make_argv[*]} exited $status. The build output ends with:
+$(printf '%s\n' "$output" | tail -n "$BUILD_OUTPUT_TAIL_LINES")"
+    fi
+}
+
+# Prints the skip notice. It names every row that compiled nothing, and it names
+# the probes that read those builds, because a reader who counts the passes
+# alone reads a skipped row as a green row.
+announce_the_skipped_builds() {
+    local row
+    printf '\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n'
+    printf '!!!!  %s IS SET. NO TEST IN THIS RUN COMPILED FIRMWARE.\n' \
+        "$SKIP_BUILD_TESTS_NAME"
+    for row in "${BUILD_ROWS[@]}"; do
+        split_build_row "$row"
+        printf '!!!!  SKIPPED BUILD: make %s\n' \
+            "$(build_row_label "$ROW_TARGET" "$ROW_ARGUMENTS")"
+    done
+    printf '!!!!  SKIPPED PROBE: the macros of make %s\n' \
+        "$(build_row_label "$RP2040_BUILD_TARGET" "$RP2040_BUILD_ARGUMENTS")"
+    printf '!!!!  Unset %s to compile these builds.\n' "$SKIP_BUILD_TESTS_NAME"
+    printf '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n\n'
+}
+
+test_every_build_row_compiles() {
+    local row
+    if [ -n "${SKIP_BUILD_TESTS:-}" ]; then
+        announce_the_skipped_builds
+        return
+    fi
+    for row in "${BUILD_ROWS[@]}"; do
+        split_build_row "$row"
+        compile_build_row "$ROW_TARGET" "$ROW_ARGUMENTS" "$ROW_NOTE"
+    done
+}
+
+# --- The macro probes -------------------------------------------------------
+#
+# A build row proves that the firmware compiles. It proves nothing about the
+# macros that the compiler read, and a macro decides which code the build takes.
+# A grep of one config.h proves nothing either, because a macro reaches the
+# compiler through five config files, a converter, and the command line.
+#
+# Thus a probe asks the compiler. Each build writes its flags to
+# `.build/obj_<target>/cflags.txt`, and that file holds every -I path and every
+# -D of the build. GCC reads such a file through `@`, and it reads the quotes
+# and the backslashes of it exactly as the shell of `make` reads them. A
+# translation unit that takes those flags therefore sees the macros that the
+# firmware sources see, and an #error inside it reports the macro state. The
+# exit code of the compiler carries the answer.
+#
+# A probe needs the flag file of a finished build, so the probes run after the
+# build rows, and SKIP_BUILD_TESTS leaves them out with those rows. The notice
+# above names them.
+
+# The compiler that reads the flags of the RP2040 build. Those flags name a
+# Cortex-M0+, so no other compiler reads them.
+PROBE_COMPILER='arm-none-eabi-gcc'
+
+# Compiles a probe translation unit with the exact flags of a finished build.
+# Give the make target, the extra arguments of that build, and the body of the
+# probe. Sets PROBE_OUTPUT and PROBE_STATUS.
+#
+# The probe runs at the root of this repository, because the flags of the build
+# name relative paths. It stops at -fsyntax-only, so it links nothing and it
+# writes no object.
+#
+# It fails closed. A missing flag file, a missing toolchain, and a missing
+# compiler each give a non-zero PROBE_STATUS with a reason, because a probe that
+# runs nothing prints no failure, and a reader then reads that hole as a pass.
+run_macro_probe() {
+    local target="$1" arguments="$2" body="$3"
+    local toolchain flags_file probe_dir
+    PROBE_OUTPUT=''
+    PROBE_STATUS=1
+
+    toolchain="$(toolchain_path)"
+    if [ -z "$toolchain" ]; then
+        PROBE_OUTPUT="read no toolchain PATH from $SCRIPT_UNDER_TEST"
+        return
+    fi
+    if ! PATH="$toolchain:$PATH" command -v "$PROBE_COMPILER" >/dev/null 2>&1; then
+        PROBE_OUTPUT="$PROBE_COMPILER is not in [$toolchain] and not on PATH"
+        return
+    fi
+
+    flags_file=".build/obj_$(build_firmware_base "$target" "$arguments")/cflags.txt"
+    if [ ! -f "$TEST_DIR/$flags_file" ]; then
+        PROBE_OUTPUT="the build of [$target $arguments] left no $flags_file"
+        return
+    fi
+
+    probe_dir="$(mktemp -d "${TMPDIR:-/tmp}/build-my-keyboard-probe-$$-XXXXXXXX")"
+    SANDBOXES+=("$probe_dir")
+    printf '%s\n' "$body" > "$probe_dir/probe.c"
+
+    PROBE_OUTPUT="$(
+        cd "$TEST_DIR" &&
+        PATH="$toolchain:$PATH" "$PROBE_COMPILER" "@$flags_file" \
+            -fsyntax-only "$probe_dir/probe.c" 2>&1
+    )"
+    PROBE_STATUS=$?
+}
+
+# Asserts that the probe compiled. A failure reports what the compiler said,
+# because the #error line of the probe carries the reason.
+assert_probe_compiles() {
+    if [ "$PROBE_STATUS" -eq 0 ]; then
+        pass
+    else
+        fail "the probe did not compile:
+$PROBE_OUTPUT"
+    fi
+}
+
+# Asserts that the probe did not compile, and that the compiler named the text.
+assert_probe_fails_with() {
+    local expected_text="$1"
+    if [ "$PROBE_STATUS" -eq 0 ]; then
+        fail "wanted a non-zero exit from $PROBE_COMPILER, got 0"
+    elif [[ "$PROBE_OUTPUT" != *"$expected_text"* ]]; then
+        fail "wanted the compiler to name [$expected_text], got [$PROBE_OUTPUT]"
+    else
+        pass
+    fi
+}
+
+# The two halves of a split keyboard must agree on which half talks to the host.
+# A macro picks the road. With SPLIT_USB_DETECT,
+# quantum/split_common/split_util.c:66-77 polls usb_connected_state() for up to
+# SPLIT_USB_TIMEOUT. Without it, lines 78-81 read the VBUS pin one time.
+#
+# platforms/chibios/chibios_config.h:20-21 defines SPLIT_USB_DETECT only when no
+# USB_VBUS_PIN exists, and
+# platforms/chibios/converters/promicro_to_rp2040_ce/converter.mk:10 adds
+# -DUSB_VBUS_PIN=19U. Thus this converter alone moves the keyboard to the pin,
+# and the pin answers correctly only if the board wires GPIO 19 to VBUS. The
+# owner of this board does not know that wiring, and a floating pin gives a half
+# that never becomes the master.
+#
+# The keymap config.h therefore defines SPLIT_USB_DETECT, and the build keeps
+# the polling road that every build before this converter took. This probe reads
+# that macro in the build, so it holds for either wiring of the board.
+SPLIT_USB_DETECT_PROBE='#include "quantum.h"
+#if !defined(SPLIT_USB_DETECT)
+#    error "SPLIT_USB_DETECT is not defined, so this build reads the VBUS pin"
+#endif'
+
+# The text of a probe that no configuration compiles.
+PROBE_MUTATION_TEXT='this probe must fail'
+
+# A probe that must fail. run_macro_probe answers with the exit code of the
+# compiler, and a helper that always answers zero leaves every probe green
+# forever. This body holds an #error that no macro removes, so a green run of it
+# reports a broken helper.
+ALWAYS_FAILING_PROBE="$(printf '#include "quantum.h"\n#error "%s"\n' \
+    "$PROBE_MUTATION_TEXT")"
+
+test_the_rp2040_build_detects_usb_by_polling() {
+    if [ -n "${SKIP_BUILD_TESTS:-}" ]; then
+        return
+    fi
+
+    start_test "the RP2040 Corne build polls for USB, and reads no VBUS pin"
+    run_macro_probe "$RP2040_BUILD_TARGET" "$RP2040_BUILD_ARGUMENTS" \
+        "$SPLIT_USB_DETECT_PROBE"
+    assert_probe_compiles
+
+    start_test "the macro probe reports a probe that the compiler refuses"
+    run_macro_probe "$RP2040_BUILD_TARGET" "$RP2040_BUILD_ARGUMENTS" \
+        "$ALWAYS_FAILING_PROBE"
+    assert_probe_fails_with "$PROBE_MUTATION_TEXT"
 }
 
 # --- The runner -------------------------------------------------------------
@@ -812,7 +1363,13 @@ test_an_stm32_keyboard_flashes_with_dfu_util
 test_a_wb32_keyboard_is_refused
 test_an_unknown_bootloader_is_refused
 test_a_silent_qmk_cli_stops_the_build
-test_a_converted_keyboard_that_needs_a_side_is_refused
+test_a_converted_keyboard_that_needs_a_side_takes_the_converter_bootloader
+test_a_converted_sided_build_keeps_the_file_under_a_sided_name
+test_a_converter_that_qmk_does_not_define_is_refused
+test_a_deprecated_converter_follows_its_replacement
+test_a_refusal_after_a_hop_names_the_converter_that_was_asked_for
+test_converters_that_disagree_on_the_bootloader_are_refused
+test_a_converter_bootloader_with_no_split_target_is_refused
 test_an_unknown_keyboard_writes_its_error_to_stderr
 test_an_unknown_side_writes_its_error_to_stderr
 test_a_missing_side_writes_its_error_to_stderr
@@ -822,6 +1379,9 @@ test_the_real_tree_rows_cover_every_mapped_keyboard
 test_the_real_tree_gives_the_expected_answer
 test_the_real_tree_sided_rows_cover_every_split_handed_keyboard
 test_the_real_tree_gives_the_expected_sided_target
+test_the_root_shell_scripts_pass_shellcheck
+test_every_build_row_compiles
+test_the_rp2040_build_detects_usb_by_polling
 
 printf '\n%d passed, %d failed\n' "$PASS_COUNT" "$FAIL_COUNT"
 [ "$FAIL_COUNT" -eq 0 ]

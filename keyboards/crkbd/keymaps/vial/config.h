@@ -16,8 +16,15 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//* qmk flash -kb crkbd/rev1 -km vial -e CONVERT_TO=promicro_rp2040 -bl uf2-split-left
-//* qmk flash -kb crkbd/rev1 -km vial -e CONVERT_TO=promicro_rp2040 -bl uf2-split-right
+// This keymap runs on an RP2040 Corne, and `./build-my-keyboard.sh crkbd left`
+// builds it. A stock ATmega32U4 Pro Micro holds 28672 bytes, and this keymap
+// takes 48094 bytes, so that board cannot run it.
+//
+// `promicro_rp2040` named this converter before, and QMK deprecated that name.
+// It maps to `sparkfun_pm2040` now, which is a different board from this one.
+//
+//* qmk flash -kb crkbd/rev1 -km vial -e CONVERT_TO=rp2040_ce -bl uf2-split-left
+//* qmk flash -kb crkbd/rev1 -km vial -e CONVERT_TO=rp2040_ce -bl uf2-split-right
 
 #pragma once
 
@@ -28,6 +35,19 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #undef DYNAMIC_KEYMAP_LAYER_COUNT
 #define DYNAMIC_KEYMAP_LAYER_COUNT 6
 #define TAPPING_TERM 180
+
+// The ATmega32U4 holds 1024 bytes of EEPROM, and the Vial blocks fill it. Six
+// layers take 576 bytes, and QMK settings, tap dance, combos, and key overrides
+// take 280 more. The alternate repeat key adds a table of 48 bytes after those,
+// and that table leaves the dynamic macros with 79 bytes. QMK asks for 100.
+//
+// No ATmega32U4 runs this firmware, so the guard only changes the error. With
+// it, the AVR build reaches the size check and reports 48094/28672. Without it,
+// the build stops at the static assertion in nvm/eeprom/nvm_dynamic_keymap.c.
+// An RP2040 build has room for the table and keeps the alternate repeat key.
+#ifdef __AVR__
+#    define NO_ALT_REPEAT_KEY
+#endif
 
 //#define USE_MATRIX_I2C
 #ifdef KEYBOARD_crkbd_rev1_legacy
@@ -43,6 +63,21 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define EE_HANDS
 #define DOUBLE_TAP_SHIFT_TURNS_ON_CAPS_WORD
 
+// The rp2040_ce converter adds -DUSB_VBUS_PIN=19U, and
+// platforms/chibios/chibios_config.h then leaves SPLIT_USB_DETECT off. Without
+// that macro, quantum/split_common/split_util.c reads GPIO 19 one time to find
+// the master half. This owner does not know the wiring of GPIO 19 on this
+// board. A floating pin gives a half that never becomes the master. This
+// define keeps the poll of usb_connected_state(), which every build before this
+// converter used.
+#ifndef SPLIT_USB_DETECT
+#    define SPLIT_USB_DETECT
+#endif
+
+// keyboards/crkbd/info.json sets "max_brightness": 120, and QMK writes that
+// value into the generated info_config.h. That header comes before this file,
+// so a plain #define here is a redefinition, and -Werror stops the build.
+#undef RGB_MATRIX_MAXIMUM_BRIGHTNESS
 #define RGB_MATRIX_MAXIMUM_BRIGHTNESS 175
 
 #ifdef RGB_MATRIX_ENABLE
