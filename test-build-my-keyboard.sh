@@ -1024,8 +1024,15 @@ SKIP_BUILD_TESTS_NAME='SKIP_BUILD_TESTS'
 # place. That is the reason a plain AVR row cannot exist here. The `:elf` row
 # compiles and links the AVR build, which is where both AVR defects stop it, and
 # it makes no claim about a board.
+
+# The build of the RP2040 Corne. The macro probes below read the flag file that
+# this build leaves, so they take the target from here. Thus a probe always
+# reads a build that ran.
+RP2040_BUILD_TARGET='crkbd/rev1:vial'
+RP2040_BUILD_ARGUMENTS='CONVERT_TO=rp2040_ce'
+
 BUILD_ROWS=(
-    "crkbd/rev1:vial|CONVERT_TO=rp2040_ce|This firmware runs on the RP2040 Corne of this owner."
+    "$RP2040_BUILD_TARGET|$RP2040_BUILD_ARGUMENTS|This firmware runs on the RP2040 Corne of this owner."
     "crkbd/rev1:vial:elf||This AVR object is too large for an ATmega32U4, and it guards the keymap configuration alone."
 )
 
@@ -1140,8 +1147,9 @@ $(printf '%s\n' "$output" | tail -n "$BUILD_OUTPUT_TAIL_LINES")"
     fi
 }
 
-# Prints the skip notice. It names every row that compiled nothing, because a
-# reader who counts the passes alone reads a skipped row as a green row.
+# Prints the skip notice. It names every row that compiled nothing, and it names
+# the probes that read those builds, because a reader who counts the passes
+# alone reads a skipped row as a green row.
 announce_the_skipped_builds() {
     local row
     printf '\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n'
@@ -1152,6 +1160,8 @@ announce_the_skipped_builds() {
         printf '!!!!  SKIPPED BUILD: make %s\n' \
             "$(build_row_label "$ROW_TARGET" "$ROW_ARGUMENTS")"
     done
+    printf '!!!!  SKIPPED PROBE: the macros of make %s\n' \
+        "$(build_row_label "$RP2040_BUILD_TARGET" "$RP2040_BUILD_ARGUMENTS")"
     printf '!!!!  Unset %s to compile these builds.\n' "$SKIP_BUILD_TESTS_NAME"
     printf '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n\n'
 }
@@ -1166,6 +1176,144 @@ test_every_build_row_compiles() {
         split_build_row "$row"
         compile_build_row "$ROW_TARGET" "$ROW_ARGUMENTS" "$ROW_NOTE"
     done
+}
+
+# --- The macro probes -------------------------------------------------------
+#
+# A build row proves that the firmware compiles. It proves nothing about the
+# macros that the compiler read, and a macro decides which code the build takes.
+# A grep of one config.h proves nothing either, because a macro reaches the
+# compiler through five config files, a converter, and the command line.
+#
+# Thus a probe asks the compiler. Each build writes its flags to
+# `.build/obj_<target>/cflags.txt`, and that file holds every -I path and every
+# -D of the build. GCC reads such a file through `@`, and it reads the quotes
+# and the backslashes of it exactly as the shell of `make` reads them. A
+# translation unit that takes those flags therefore sees the macros that the
+# firmware sources see, and an #error inside it reports the macro state. The
+# exit code of the compiler carries the answer.
+#
+# A probe needs the flag file of a finished build, so the probes run after the
+# build rows, and SKIP_BUILD_TESTS leaves them out with those rows. The notice
+# above names them.
+
+# The compiler that reads the flags of the RP2040 build. Those flags name a
+# Cortex-M0+, so no other compiler reads them.
+PROBE_COMPILER='arm-none-eabi-gcc'
+
+# Compiles a probe translation unit with the exact flags of a finished build.
+# Give the make target, the extra arguments of that build, and the body of the
+# probe. Sets PROBE_OUTPUT and PROBE_STATUS.
+#
+# The probe runs at the root of this repository, because the flags of the build
+# name relative paths. It stops at -fsyntax-only, so it links nothing and it
+# writes no object.
+#
+# It fails closed. A missing flag file, a missing toolchain, and a missing
+# compiler each give a non-zero PROBE_STATUS with a reason, because a probe that
+# runs nothing prints no failure, and a reader then reads that hole as a pass.
+run_macro_probe() {
+    local target="$1" arguments="$2" body="$3"
+    local toolchain flags_file probe_dir
+    PROBE_OUTPUT=''
+    PROBE_STATUS=1
+
+    toolchain="$(toolchain_path)"
+    if [ -z "$toolchain" ]; then
+        PROBE_OUTPUT="read no toolchain PATH from $SCRIPT_UNDER_TEST"
+        return
+    fi
+    if ! PATH="$toolchain:$PATH" command -v "$PROBE_COMPILER" >/dev/null 2>&1; then
+        PROBE_OUTPUT="$PROBE_COMPILER is not in [$toolchain] and not on PATH"
+        return
+    fi
+
+    flags_file=".build/obj_$(build_firmware_base "$target" "$arguments")/cflags.txt"
+    if [ ! -f "$TEST_DIR/$flags_file" ]; then
+        PROBE_OUTPUT="the build of [$target $arguments] left no $flags_file"
+        return
+    fi
+
+    probe_dir="$(mktemp -d "${TMPDIR:-/tmp}/build-my-keyboard-probe-$$-XXXXXXXX")"
+    SANDBOXES+=("$probe_dir")
+    printf '%s\n' "$body" > "$probe_dir/probe.c"
+
+    PROBE_OUTPUT="$(
+        cd "$TEST_DIR" &&
+        PATH="$toolchain:$PATH" "$PROBE_COMPILER" "@$flags_file" \
+            -fsyntax-only "$probe_dir/probe.c" 2>&1
+    )"
+    PROBE_STATUS=$?
+}
+
+# Asserts that the probe compiled. A failure reports what the compiler said,
+# because the #error line of the probe carries the reason.
+assert_probe_compiles() {
+    if [ "$PROBE_STATUS" -eq 0 ]; then
+        pass
+    else
+        fail "the probe did not compile:
+$PROBE_OUTPUT"
+    fi
+}
+
+# Asserts that the probe did not compile, and that the compiler named the text.
+assert_probe_fails_with() {
+    local expected_text="$1"
+    if [ "$PROBE_STATUS" -eq 0 ]; then
+        fail "wanted a non-zero exit from $PROBE_COMPILER, got 0"
+    elif [[ "$PROBE_OUTPUT" != *"$expected_text"* ]]; then
+        fail "wanted the compiler to name [$expected_text], got [$PROBE_OUTPUT]"
+    else
+        pass
+    fi
+}
+
+# The two halves of a split keyboard must agree on which half talks to the host.
+# A macro picks the road. With SPLIT_USB_DETECT,
+# quantum/split_common/split_util.c:66-77 polls usb_connected_state() for up to
+# SPLIT_USB_TIMEOUT. Without it, lines 78-81 read the VBUS pin one time.
+#
+# platforms/chibios/chibios_config.h:20-21 defines SPLIT_USB_DETECT only when no
+# USB_VBUS_PIN exists, and
+# platforms/chibios/converters/promicro_to_rp2040_ce/converter.mk:10 adds
+# -DUSB_VBUS_PIN=19U. Thus this converter alone moves the keyboard to the pin,
+# and the pin answers correctly only if the board wires GPIO 19 to VBUS. The
+# owner of this board does not know that wiring, and a floating pin gives a half
+# that never becomes the master.
+#
+# The keymap config.h therefore defines SPLIT_USB_DETECT, and the build keeps
+# the polling road that every build before this converter took. This probe reads
+# that macro in the build, so it holds for either wiring of the board.
+SPLIT_USB_DETECT_PROBE='#include "quantum.h"
+#if !defined(SPLIT_USB_DETECT)
+#    error "SPLIT_USB_DETECT is not defined, so this build reads the VBUS pin"
+#endif'
+
+# The text of a probe that no configuration compiles.
+PROBE_MUTATION_TEXT='this probe must fail'
+
+# A probe that must fail. run_macro_probe answers with the exit code of the
+# compiler, and a helper that always answers zero leaves every probe green
+# forever. This body holds an #error that no macro removes, so a green run of it
+# reports a broken helper.
+ALWAYS_FAILING_PROBE="$(printf '#include "quantum.h"\n#error "%s"\n' \
+    "$PROBE_MUTATION_TEXT")"
+
+test_the_rp2040_build_detects_usb_by_polling() {
+    if [ -n "${SKIP_BUILD_TESTS:-}" ]; then
+        return
+    fi
+
+    start_test "the RP2040 Corne build polls for USB, and reads no VBUS pin"
+    run_macro_probe "$RP2040_BUILD_TARGET" "$RP2040_BUILD_ARGUMENTS" \
+        "$SPLIT_USB_DETECT_PROBE"
+    assert_probe_compiles
+
+    start_test "the macro probe reports a probe that the compiler refuses"
+    run_macro_probe "$RP2040_BUILD_TARGET" "$RP2040_BUILD_ARGUMENTS" \
+        "$ALWAYS_FAILING_PROBE"
+    assert_probe_fails_with "$PROBE_MUTATION_TEXT"
 }
 
 # --- The runner -------------------------------------------------------------
@@ -1233,6 +1381,7 @@ test_the_real_tree_sided_rows_cover_every_split_handed_keyboard
 test_the_real_tree_gives_the_expected_sided_target
 test_the_root_shell_scripts_pass_shellcheck
 test_every_build_row_compiles
+test_the_rp2040_build_detects_usb_by_polling
 
 printf '\n%d passed, %d failed\n' "$PASS_COUNT" "$FAIL_COUNT"
 [ "$FAIL_COUNT" -eq 0 ]
