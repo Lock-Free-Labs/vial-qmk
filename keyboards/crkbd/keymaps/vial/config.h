@@ -39,15 +39,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // The ATmega32U4 holds 1024 bytes of EEPROM, and the Vial blocks fill it. Six
 // layers take 576 bytes, and QMK settings, tap dance, combos, and key overrides
 // take 280 more. The alternate repeat key adds a table of 48 bytes after those,
-// and that table leaves the dynamic macros with 79 bytes. QMK asks for 100
-// bytes there, and it stops the build with a static assertion below that floor.
+// and that table leaves the dynamic macros with 79 bytes. QMK asks for 100.
 //
-// NO_ALT_REPEAT_KEY removes the table and keeps the plain repeat key. It also
-// returns every Vial block to the address that it held before the
-// update-qmk-2025 merge, so the settings in the EEPROM of the board stay valid.
-//
-// An RP2040 build emulates a larger EEPROM and holds the table with room to
-// spare, so the guard keeps the alternate repeat key on that build.
+// No ATmega32U4 runs this firmware, so the guard only changes the error. With
+// it, the AVR build reaches the size check and reports 48094/28672. Without it,
+// the build stops at the static assertion in nvm/eeprom/nvm_dynamic_keymap.c.
+// An RP2040 build has room for the table and keeps the alternate repeat key.
 #ifdef __AVR__
 #    define NO_ALT_REPEAT_KEY
 #endif
