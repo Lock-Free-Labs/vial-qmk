@@ -1,0 +1,64 @@
+# The CI of this fork: the firmware of the wired Sofle and the QMK tests of its
+# home row mod rule.
+#
+# This workflow replaces ci.yml, which came from upstream vial-qmk. ci.yml stays
+# the same as upstream, so a merge of upstream cannot conflict in it. It is
+# disabled in the GitHub settings of this repository, for three reasons:
+#
+# - It sets `permissions: {}`. This repository is private, and a token with no
+#   permissions cannot read it. Thus each run failed at the checkout.
+# - Its UID job fails on 5 duplicate UIDs. In each one, a keyboard from the
+#   KeyboardHoarders fork has the UID of a different keyboard. Three of them
+#   are the UIDs of keyboards that build-my-keyboard.sh builds:
+#   - b2dedff48a9fcd05: the wired Sofle (sofle/rev1) and
+#     tweetydabird/lotus58keyboardhoarders
+#   - d1ed568029a06b3b: the wired Corne (crkbd) and kiwi36
+#   - 77eeedeefe3637cb: the Totem (geigeigeist/totem) and totem
+#   Each build compiles the UID of its own keyboard only. Thus a duplicate does
+#   not change the build of the wired Sofle.
+# - Its two build jobs compile all 633 Vial keyboards on each event.
+#
+# To enable ci.yml again:
+#   gh api -X PUT repos/timmattison/vial-qmk/actions/workflows/ci.yml/enable
+#
+# To run a step on a local machine, go to the root of this repository. Then
+# run the `run:` command of the step in the image that `container:` names:
+#   docker run --rm -v "$PWD":/qmk_firmware -w /qmk_firmware <image> <command>
+
+name: Sofle
+
+on:
+  pull_request:
+  push:
+    branches: [vial]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  sofle:
+    name: Build the wired Sofle firmware and run the tap-hold tests
+    runs-on: ubuntu-latest
+    container: ghcr.io/qmk/qmk_cli@sha256:2dc05fc9f32efebd6b05c2b8676ee548358bc7e151e9dbf4dac6b6eed4513b07
+
+    steps:
+    - name: Check out the repository
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+        submodules: recursive
+
+    - name: Build the firmware of the wired Sofle
+      run: make sofle/rev1:bertotrackpad CONVERT_TO=rp2040_ce SKIP_GIT=yes
+
+    - name: Run the tap-hold tests of the Permissive Hold rule
+      run: >-
+        make
+        test:tap_hold_configurations/permissive_hold_shift_only
+        test:tap_hold_configurations/permissive_hold
+        SKIP_GIT=yes

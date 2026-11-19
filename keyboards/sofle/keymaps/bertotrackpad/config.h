@@ -27,6 +27,12 @@
 // Vial Support
 #define VIAL_KEYBOARD_UID { 0x05, 0xCD, 0x9F, 0x8A, 0xF4, 0xDF, 0xDE, 0xB2 }
 
+// The Permissive Hold switch of Vial applies to the Shift home row mods only.
+// Control, Alt, and GUI give their modifier only after the tapping term, so a
+// fast "smile" never gives Alt+M. quantum/permissive_hold_shift_only.h gives
+// the rule. The parity check of timmattison/keyboards reads this define.
+#define PERMISSIVE_HOLD_SHIFT_ONLY
+
 // Adding buffer for computer reboot.  You wont be able to get into bios with this delay.  remove if youd rather unplug/replug keyboard on reboot.
 #define SPLIT_USB_DETECT
 #define SPLIT_USB_TIMEOUT 2000

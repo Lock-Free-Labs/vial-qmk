@@ -11,6 +11,10 @@
 #include "action_tapping.h"
 #include "keycode_config.h"
 
+#ifdef PERMISSIVE_HOLD_SHIFT_ONLY
+#    include "permissive_hold_shift_only.h"
+#endif
+
 static int eeprom_settings_get(const qmk_settings_proto_t *proto, void *setting, size_t maxsz);
 static int eeprom_settings_getbit(const qmk_settings_proto_t *proto, void *setting, size_t maxsz);
 static int eeprom_settings_set(const qmk_settings_proto_t *proto, const void *setting, size_t maxsz);
@@ -289,8 +293,16 @@ uint16_t qs_get_tapping_term(uint16_t keycode, keyrecord_t *record) {
     return QS.tapping_term;
 }
 
+/* Vial holds one Permissive Hold switch for the whole keyboard. A keymap that
+ * defines PERMISSIVE_HOLD_SHIFT_ONLY gives the switch to its Shift mod-taps
+ * only. permissive_hold_shift_only in permissive_hold_shift_only.h gives the
+ * rule. */
 bool get_permissive_hold(uint16_t keycode, keyrecord_t *record) {
+#ifdef PERMISSIVE_HOLD_SHIFT_ONLY
+    return permissive_hold_shift_only(QS_tapping_permissive_hold, keycode);
+#else
     return QS_tapping_permissive_hold;
+#endif
 }
 
 bool get_hold_on_other_key_press(uint16_t keycode, keyrecord_t *record) {
