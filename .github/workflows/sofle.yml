@@ -1,0 +1,56 @@
+# The CI of this fork: the firmware of the wired Sofle and the QMK tests of its
+# home row mod rule.
+#
+# This workflow replaces ci.yml, which came from upstream vial-qmk. ci.yml stays
+# the same as upstream, so a merge of upstream cannot conflict in it. It is
+# disabled in the GitHub settings of this repository, for three reasons:
+#
+# - It sets `permissions: {}`. This repository is private, and a token with no
+#   permissions cannot read it. Thus each run failed at the checkout.
+# - Its UID job fails on 5 duplicate UIDs in keyboards from the KeyboardHoarders
+#   fork. None of them is the wired Sofle.
+# - Its two build jobs compile all 633 Vial keyboards on each event.
+#
+# To enable ci.yml again:
+#   gh api -X PUT repos/timmattison/vial-qmk/actions/workflows/ci.yml/enable
+#
+# Each command below is the same as the local command in TODO.md of the
+# keyboards repository, so a local run and a CI run do the same work.
+
+name: Sofle
+
+on:
+  pull_request:
+  push:
+    branches: [vial]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  sofle:
+    name: Build the wired Sofle firmware and run the tap-hold tests
+    runs-on: ubuntu-latest
+    container: ghcr.io/qmk/qmk_cli@sha256:2dc05fc9f32efebd6b05c2b8676ee548358bc7e151e9dbf4dac6b6eed4513b07
+
+    steps:
+    - name: Check out the repository
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+        submodules: recursive
+
+    - name: Build the firmware of the wired Sofle
+      run: make sofle/rev1:bertotrackpad CONVERT_TO=rp2040_ce SKIP_GIT=yes
+
+    - name: Run the tap-hold tests of the Permissive Hold rule
+      run: >-
+        make
+        test:tap_hold_configurations/permissive_hold_shift_only
+        test:tap_hold_configurations/permissive_hold
+        SKIP_GIT=yes
