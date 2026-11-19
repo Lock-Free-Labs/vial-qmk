@@ -1,6 +1,6 @@
 /* The test of PERMISSIVE_HOLD_SHIFT_ONLY. The test file gives
- * get_permissive_hold, which asks is_permissive_hold_key, as qmk_settings.c
- * does in the firmware.
+ * get_permissive_hold, which calls permissive_hold_shift_only with the Vial
+ * switch on, as qmk_settings.c does in the firmware.
  */
 
 #pragma once

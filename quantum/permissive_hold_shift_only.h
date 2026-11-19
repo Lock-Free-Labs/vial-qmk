@@ -3,9 +3,9 @@
  *
  * Vial holds one Permissive Hold switch (QMK Settings, Tap-Hold) for the
  * whole keyboard. A keymap that defines PERMISSIVE_HOLD_SHIFT_ONLY in its
- * config.h narrows that switch with is_permissive_hold_key, through
- * get_permissive_hold in qmk_settings.c. Each other keyboard keeps the switch
- * for each key.
+ * config.h narrows that switch with permissive_hold_shift_only, which
+ * get_permissive_hold in qmk_settings.c calls. Each other keyboard keeps the
+ * switch for each key.
  *
  * The test tests/tap_hold_configurations/permissive_hold_shift_only calls the
  * same function, because no QMK test build compiles qmk_settings.c.
@@ -50,6 +50,5 @@ static inline bool is_permissive_hold_key(uint16_t keycode) {
  * @return True when the key gets Permissive Hold.
  */
 static inline bool permissive_hold_shift_only(bool setting, uint16_t keycode) {
-    (void)setting;
-    return is_permissive_hold_key(keycode);
+    return setting && is_permissive_hold_key(keycode);
 }

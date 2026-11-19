@@ -1,4 +1,5 @@
-/* Tests for is_permissive_hold_key in quantum/permissive_hold_shift_only.h.
+/* Tests for is_permissive_hold_key and permissive_hold_shift_only in
+ * quantum/permissive_hold_shift_only.h.
  *
  * The wired Sofle defines PERMISSIVE_HOLD_SHIFT_ONLY. Then only a mod-tap
  * whose one modifier is Shift gets Permissive Hold. Thus a nested tap under F
@@ -16,10 +17,11 @@
 #include "test_keymap_key.hpp"
 #include "permissive_hold_shift_only.h"
 
-// The firmware asks get_permissive_hold in qmk_settings.c, and no test build
-// compiles that file. This function asks the same rule.
+// The firmware calls permissive_hold_shift_only from get_permissive_hold in
+// qmk_settings.c with the Vial switch. No test build compiles that file, so
+// this stand-in calls the same function with the switch on.
 bool get_permissive_hold(uint16_t keycode, keyrecord_t *record) {
-    return is_permissive_hold_key(keycode);
+    return permissive_hold_shift_only(true, keycode);
 }
 
 using testing::_;

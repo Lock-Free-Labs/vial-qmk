@@ -295,10 +295,11 @@ uint16_t qs_get_tapping_term(uint16_t keycode, keyrecord_t *record) {
 
 /* Vial holds one Permissive Hold switch for the whole keyboard. A keymap that
  * defines PERMISSIVE_HOLD_SHIFT_ONLY gives the switch to its Shift mod-taps
- * only. permissive_hold_shift_only.h gives the rule. */
+ * only. permissive_hold_shift_only in permissive_hold_shift_only.h gives the
+ * rule. */
 bool get_permissive_hold(uint16_t keycode, keyrecord_t *record) {
 #ifdef PERMISSIVE_HOLD_SHIFT_ONLY
-    return QS_tapping_permissive_hold && is_permissive_hold_key(keycode);
+    return permissive_hold_shift_only(QS_tapping_permissive_hold, keycode);
 #else
     return QS_tapping_permissive_hold;
 #endif
