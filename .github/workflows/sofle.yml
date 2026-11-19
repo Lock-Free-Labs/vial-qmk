@@ -7,8 +7,15 @@
 #
 # - It sets `permissions: {}`. This repository is private, and a token with no
 #   permissions cannot read it. Thus each run failed at the checkout.
-# - Its UID job fails on 5 duplicate UIDs in keyboards from the KeyboardHoarders
-#   fork. None of them is the wired Sofle.
+# - Its UID job fails on 5 duplicate UIDs. In each one, a keyboard from the
+#   KeyboardHoarders fork has the UID of a different keyboard. Three of them
+#   are the UIDs of keyboards that build-my-keyboard.sh builds:
+#   - b2dedff48a9fcd05: the wired Sofle (sofle/rev1) and
+#     tweetydabird/lotus58keyboardhoarders
+#   - d1ed568029a06b3b: the wired Corne (crkbd) and kiwi36
+#   - 77eeedeefe3637cb: the Totem (geigeigeist/totem) and totem
+#   Each build compiles the UID of its own keyboard only. Thus a duplicate does
+#   not change the build of the wired Sofle.
 # - Its two build jobs compile all 633 Vial keyboards on each event.
 #
 # To enable ci.yml again:
