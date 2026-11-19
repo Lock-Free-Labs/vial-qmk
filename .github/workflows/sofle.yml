@@ -21,8 +21,9 @@
 # To enable ci.yml again:
 #   gh api -X PUT repos/timmattison/vial-qmk/actions/workflows/ci.yml/enable
 #
-# Each command below is the same as the local command in TODO.md of the
-# keyboards repository, so a local run and a CI run do the same work.
+# To run a step on a local machine, go to the root of this repository. Then
+# run the `run:` command of the step in the image that `container:` names:
+#   docker run --rm -v "$PWD":/qmk_firmware -w /qmk_firmware <image> <command>
 
 name: Sofle
 
