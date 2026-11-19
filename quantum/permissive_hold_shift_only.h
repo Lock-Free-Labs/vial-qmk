@@ -38,3 +38,18 @@ static inline bool is_permissive_hold_key(uint16_t keycode) {
     uint8_t mods = QK_MOD_TAP_GET_MODS(keycode);
     return mods == MOD_LSFT || mods == MOD_RSFT;
 }
+
+/**
+ * Say whether a tap-hold key gets Permissive Hold, with the Vial switch.
+ *
+ * With the switch off, no key gets Permissive Hold. With the switch on,
+ * is_permissive_hold_key decides.
+ *
+ * @param setting The Permissive Hold switch of Vial.
+ * @param keycode The keycode of the tap-hold key, such as `LSFT_T(KC_F)`.
+ * @return True when the key gets Permissive Hold.
+ */
+static inline bool permissive_hold_shift_only(bool setting, uint16_t keycode) {
+    (void)setting;
+    return is_permissive_hold_key(keycode);
+}

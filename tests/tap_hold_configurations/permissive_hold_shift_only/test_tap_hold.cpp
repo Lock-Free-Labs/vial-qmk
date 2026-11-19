@@ -49,6 +49,19 @@ TEST_F(PermissiveHoldShiftOnly, a_tap_hold_key_that_is_not_a_mod_tap_keeps_the_s
     EXPECT_TRUE(is_permissive_hold_key(LT(1, KC_A)));
 }
 
+TEST_F(PermissiveHoldShiftOnly, the_vial_switch_gates_each_key) {
+    // With the switch off, no key gets Permissive Hold, Shift included.
+    EXPECT_FALSE(permissive_hold_shift_only(false, LSFT_T(KC_F)));
+    EXPECT_FALSE(permissive_hold_shift_only(false, RSFT_T(KC_J)));
+    EXPECT_FALSE(permissive_hold_shift_only(false, LALT_T(KC_S)));
+    EXPECT_FALSE(permissive_hold_shift_only(false, LT(1, KC_A)));
+
+    // With the switch on, the key rule decides.
+    EXPECT_TRUE(permissive_hold_shift_only(true, LSFT_T(KC_F)));
+    EXPECT_FALSE(permissive_hold_shift_only(true, LALT_T(KC_S)));
+    EXPECT_TRUE(permissive_hold_shift_only(true, LT(1, KC_A)));
+}
+
 TEST_F(PermissiveHoldShiftOnly, nested_tap_under_shift_gives_shift) {
     TestDriver driver;
     InSequence s;
