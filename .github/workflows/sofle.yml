@@ -43,14 +43,7 @@ jobs:
       uses: actions/checkout@v4
       with:
         persist-credentials: false
-
-    # Only the submodules under lib/. The KeyboardHoarders fork added two
-    # submodule entries by mistake, vial-lotus-all and vial-qmk-shop, with no
-    # URL in .gitmodules. `submodules: recursive` stops on them.
-    - name: Fetch the submodules under lib
-      run: |
-        git config --global --add safe.directory "$PWD"
-        git submodule update --init --depth 1 --recursive -- lib
+        submodules: recursive
 
     - name: Build the firmware of the wired Sofle
       run: make sofle/rev1:bertotrackpad CONVERT_TO=rp2040_ce SKIP_GIT=yes
