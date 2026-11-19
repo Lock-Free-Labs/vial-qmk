@@ -24,9 +24,11 @@
  *
  * A mod-tap gets it only when Shift, of either hand, is its one modifier.
  * Thus a nested tap under a Shift home row key gives Shift before the tapping
- * term, and a nested tap under Control, Alt, or GUI types two letters. A
- * mod-tap with Shift and a second modifier does not get it. A tap-hold key
- * that is not a mod-tap, such as a layer-tap, keeps the setting.
+ * term. A nested tap under Control, Alt, or GUI types two letters when the
+ * mod-tap comes up before the tapping term. Held past the tapping term, the
+ * key gives its modifier. A mod-tap with Shift and a second modifier does not
+ * get it. A tap-hold key that is not a mod-tap, such as a layer-tap, keeps the
+ * setting.
  *
  * @param keycode The keycode of the tap-hold key, such as `LSFT_T(KC_F)`.
  * @return True when the key gets Permissive Hold.

@@ -4,9 +4,9 @@
  * The wired Sofle defines PERMISSIVE_HOLD_SHIFT_ONLY. Then only a mod-tap
  * whose one modifier is Shift gets Permissive Hold. Thus a nested tap under F
  * or J gives Shift, so "why?" and a fast "!" work. A nested tap under A, S, D,
- * K, L, or ; types two letters, so a fast "smile" never gives Alt+M. The
- * wireless Sofle and the wireless Corne have the same rule (issue
- * timmattison/keyboards#35).
+ * K, L, or ; types two letters when the key comes up before the tapping term.
+ * Thus a fast "smile" never gives Alt+M. The wireless Sofle and the wireless
+ * Corne have the same rule (issue timmattison/keyboards#35).
  */
 
 #include "keyboard_report_util.hpp"
